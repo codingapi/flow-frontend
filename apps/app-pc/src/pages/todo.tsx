@@ -93,6 +93,15 @@ const TodoPage: React.FC = () => {
             title: '审批人',
         },
         {
+            dataIndex: 'currentOperatorIdentity',
+            title: '身份',
+            render: (value) => {
+                // 记录归属身份（留痕信息）：空表示默认身份（issue #288）。
+                // 列表本身不按身份过滤（issue #297），该列仅用于展示这条记录落在哪个身份下。
+                return value || '默认身份';
+            }
+        },
+        {
             dataIndex: 'recordState',
             title: '状态',
             render: (text) => {
@@ -248,6 +257,11 @@ const TodoPage: React.FC = () => {
 
     return (
         <div>
+            {/*
+              列表查询默认不按身份过滤（issue #297）：同一人员的所有身份记录都在列表里，
+              身份只作为记录留痕在下方的「身份」列展示。当前操作身份由右下角切换器统一控制，
+              这里不再重复提示，避免误导成「换个身份就看不到待办了」。
+            */}
             <Tabs
                 items={items}
                 centered={true}

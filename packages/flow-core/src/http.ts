@@ -39,7 +39,34 @@ export type Response = {
     total?: number;
 }
 
+/**
+ * 全局默认查询参数提供者：每次请求都会被调用，返回的键值会合并到请求的 query 参数中。
+ *
+ * <p>用于宿主向所有接口声明公共上下文（例如当前操作者身份 {@code operatorIdentity}），
+ * 避免每个页面、每个包各自拼参数。返回空对象表示不注入。
+ */
+export type DefaultQueryParamsProvider = () => Record<string, any>;
+
 export class HttpClient {
+    /**
+     * 全局默认查询参数提供者。宿主应在应用启动时设置一次，对所有 HttpClient 实例生效。
+     *
+     * <pre>
+     * HttpClient.defaultQueryParams = () => ({ operatorIdentity: localStorage.getItem('flow_operator_identity') || undefined });
+     * </pre>
+     */
+    public static defaultQueryParams: DefaultQueryParamsProvider = () => ({});
+
+    /**
+     * 公共查询参数生效的接口路径前缀，默认只注入流程引擎自身的接口（{@code /api/}）。
+     *
+     * <p>**不要**把默认值放宽成「所有请求」：宿主的自有接口常把 query 参数直接映射成查询条件
+     * （例如基于 `SearchRequest` / `FastRepository` 的列表接口），多一个未声明的参数就会
+     * 抛 `Field xxx not found in class hierarchy`，表现为页面 500。缩到 {@code /api/} 前缀
+     * 即可避免污染宿主接口，同时不影响流程的发起、查询、审批等全部引擎接口。
+     */
+    public static defaultQueryParamsPathPrefixes: string[] = ['/api/'];
+
     private readonly api: AxiosInstance;
     private messageBox: MessageBox;
 
@@ -63,6 +90,27 @@ export class HttpClient {
     }
 
 
+    /**
+     * 判断当前请求是否落在公共查询参数的注入范围内。
+     *
+     * <p>比较时把 {@code baseURL} 与 {@code url} 拼成完整路径，避免宿主配置了 baseURL 后前缀匹配失效。
+     * 白名单为空时不注入任何请求（显式关闭）。
+     */
+    private static matchesDefaultQueryScope(config: any): boolean {
+        const prefixes = HttpClient.defaultQueryParamsPathPrefixes;
+        if (!prefixes || prefixes.length === 0) {
+            return false;
+        }
+        const baseURL: string = config?.baseURL || '';
+        const url: string = config?.url || '';
+        // 绝对地址（http/https）说明请求发往第三方，不注入身份等上下文
+        if (/^https?:\/\//i.test(url)) {
+            return false;
+        }
+        const target = `${baseURL.replace(/\/$/, '')}${url}`;
+        return prefixes.some(prefix => target.startsWith(prefix));
+    }
+
     private addRequestInterceptors() {
         this.api.interceptors.request.use((config: any) => {
             const token = localStorage.getItem("token");
@@ -70,6 +118,18 @@ export class HttpClient {
                 config.headers = {
                     Authorization: `${token}`,
                 } as any;
+            }
+            // 合并宿主注入的公共 query 参数（例如当前操作者身份），
+            // POST 请求同样以 query 形式携带，后端用 request.getParameter 统一读取。
+            // 仅对白名单前缀（默认流程引擎的 /api/）生效，避免污染宿主自有接口的查询参数解析。
+            if (HttpClient.matchesDefaultQueryScope(config)) {
+                const defaultParams = HttpClient.defaultQueryParams();
+                if (defaultParams && Object.keys(defaultParams).length > 0) {
+                    config.params = {
+                        ...(config.params || {}),
+                        ...defaultParams,
+                    };
+                }
             }
             return config;
         }, (error: any) => {
@@ -97,7 +157,10 @@ export class HttpClient {
                             if ("token.expire" === errCode || "token.error" === errCode) {
                                 this.messageBox.error(FlowMessageRegistry.getInstance().get(FlowMessageKey.HTTP_TOKEN_EXPIRED));
                                 await sleep(1500);
-                                localStorage.clear();
+                                // 只清登录态，不能 localStorage.clear()：
+                                // 那会顺手抹掉宿主存放的身份（operatorIdentity）、接口超时等配置，
+                                // 表现为「切换器显示 department1、请求却按默认身份发出」，排查成本很高
+                                localStorage.removeItem("token");
                                 window.location.href = '/#login';
                             } else {
                                 if ("login.error" === errCode) {
