@@ -3,9 +3,10 @@ import { done, list, notify, todo } from "@/api/record.ts";
 import { forceSync, forceSyncPermission, type ForceSyncResult } from "@/api/workflow.ts";
 import { ApprovalPanelDrawer, FlowTitle, WorkflowSelectModal } from "@coding-flow/flow-pc-approval";
 import { Table, type TableProps } from "@coding-flow/flow-pc-ui";
-import { Button, message, Popconfirm, Space, Tabs, type TabsProps } from "antd";
+import { Alert, Button, message, Popconfirm, Space, Tabs, type TabsProps } from "antd";
 import dayjs from "dayjs";
 import { EventBus, type ActionType } from "@coding-flow/flow-core";
+import { getOperatorIdentity } from "@/config/identity";
 
 const TodoPage: React.FC = () => {
 
@@ -256,6 +257,18 @@ const TodoPage: React.FC = () => {
 
     return (
         <div>
+            {/*
+              身份提示：待办/已办/抄送都按「人员 + 身份」隔离查询。
+              用户以非默认身份发起流程、审批人却是默认身份的人员时，会在默认身份下才能看到该待办，
+              这里把当前身份显式展示出来，避免误判成「待办丢了」。
+            */}
+            <Alert
+                type={"info"}
+                showIcon
+                style={{marginBottom: 12}}
+                message={`当前身份：${getOperatorIdentity() || '默认身份'}`}
+                description={"待办 / 已办 / 抄送按身份隔离，只显示落在当前身份下的记录；切换身份后列表会变化。发起流程时审批人未指定身份，其待办落在「默认身份」下。"}
+            />
             <Tabs
                 items={items}
                 centered={true}

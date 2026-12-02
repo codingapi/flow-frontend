@@ -13,10 +13,26 @@ import { IDENTITY_OPTIONS, getOperatorIdentity, setOperatorIdentity } from "@/co
  */
 const IdentitySwitch: React.FC = () => {
 
-    const current = getOperatorIdentity();
-    const [value, setValue] = React.useState<string>(current ?? '');
+    // 展示值必须随外部变化同步：登录态失效会清 token，其他标签页 / 路由切换也可能改动身份。
+    // 若只在首次挂载时读一次，就会出现「卡片显示 department1、请求其实按默认身份发出」的假象。
+    const [applied, setApplied] = React.useState<string>(getOperatorIdentity() ?? '');
+    const [value, setValue] = React.useState<string>(applied);
 
-    const applied = current ?? '';
+    React.useEffect(() => {
+        const sync = () => {
+            const next = getOperatorIdentity() ?? '';
+            setApplied(next);
+            setValue(next);
+        };
+        sync();
+        window.addEventListener('hashchange', sync);
+        window.addEventListener('storage', sync);
+        return () => {
+            window.removeEventListener('hashchange', sync);
+            window.removeEventListener('storage', sync);
+        };
+    }, []);
+
     const dirty = applied !== value;
 
     const handleApply = () => {
