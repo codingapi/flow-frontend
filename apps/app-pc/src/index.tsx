@@ -44,7 +44,7 @@ const App = () => {
                 <React.Suspense fallback={null}>
                     <RouterProvider router={hashRouters} />
                 </React.Suspense>
-                {/* 全局身份切换：验证「同一用户多身份」能力 */}
+                {/* 全局操作身份切换：身份只影响脚本匹配与操作留痕，不影响列表可见范围 */}
                 <IdentitySwitchHost/>
             </ConfigProvider>
         </React.StrictMode>

@@ -3,13 +3,18 @@ import { AutoComplete, Button, Card, Space, Tag, Typography } from "antd";
 import { IDENTITY_OPTIONS, getOperatorIdentity, setOperatorIdentity } from "@/config/identity";
 
 /**
- * 当前身份切换器（issue #288 演示用）。
+ * 当前操作身份切换器（演示用）。
  *
- * <p>身份是运行期选择的：同一用户切到 department1 / department2 后，后续所有请求都会带上
- * {@code operatorIdentity}，引擎据此把记录、待办都落在该身份上，从而验证「同一人、多身份、
- * 待办互相隔离」的能力。
+ * <p>身份是「以什么身份办事」，不是「能看到什么数据」（issue #297）：
+ * 切换后后续请求仍带上 {@code operatorIdentity}，引擎据此决定取人脚本走哪条路径
+ * （例如 a 身份对应 L1 领导、b 身份对应 L2 领导），并把本次操作身份写进记录留痕
+ * （{@code createOperatorIdentity} / {@code submitOperatorIdentity}）。
  *
- * <p>切换后整页刷新：身份同时影响列表查询、详情与审批面板，刷新是最简单可靠的重新拉取方式。
+ * <p>但列表可见范围不再随身份变化：待办 / 已办 / 抄送默认按人员跨身份查询，
+ * 只有显式传 {@code identityScope=LOCKED} 才锁定身份。
+ *
+ * <p>切换后整页刷新：身份同时影响审批面板的可用动作、取人脚本上下文与本次提交的留痕身份，
+ * 刷新是最简单可靠的重新拉取方式。
  */
 const IdentitySwitch: React.FC = () => {
 
@@ -42,7 +47,7 @@ const IdentitySwitch: React.FC = () => {
 
     return (
         <div style={{position: 'fixed', right: 16, bottom: 16, zIndex: 1000}}>
-            <Card size={"small"} title={"身份切换（演示）"}>
+            <Card size={"small"} title={"操作身份（演示）"}>
                 <Space direction={"vertical"} size={4}>
                     <Space size={4}>
                         <span>当前身份</span>
@@ -61,7 +66,7 @@ const IdentitySwitch: React.FC = () => {
                         </Button>
                     </Space.Compact>
                     <Typography.Text type={"secondary"} style={{fontSize: 12}}>
-                        切换后页面自动刷新，待办 / 已办 / 抄送会按身份隔离
+                        身份只影响流程操作与脚本匹配，不影响列表可见范围
                     </Typography.Text>
                 </Space>
             </Card>

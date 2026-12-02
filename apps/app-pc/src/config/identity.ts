@@ -1,9 +1,13 @@
 /**
- * 示例应用的身份（operatorIdentity）配置。
+ * 示例应用的「操作身份」（operatorIdentity）配置。
  *
- * <p>身份是**运行期选择**：同一用户（如 user1）可以在不同事项上以 department1 / department2 参与流程。
+ * <p>身份是**运行期选择的操作视角**：同一用户（如 user1）可以在不同事项上以 department1 / department2 参与流程。
  * 示例把当前身份存在 localStorage 并通过所有请求的 query 参数 {@code operatorIdentity} 传给后端，
- * 后端据此加载「带身份的操作者副本」，记录与待办都落在该身份上。
+ * 后端据此加载「带身份的操作者副本」：取人脚本按该身份走对应分支，本次操作身份写入记录留痕
+ * （{@code createOperatorIdentity} / {@code submitOperatorIdentity}）。
+ *
+ * <p>身份**不决定数据可见范围**（issue #297）：待办 / 已办 / 抄送默认按人员跨身份查询，
+ * 只有显式传 {@code identityScope=LOCKED} 才按身份锁定。
  *
  * <p>真实项目应把身份选项替换为自己的组织模型（部门 / 岗位 / 任职关系），
  * 并用同样的方式随请求下发。
@@ -12,7 +16,7 @@
 /** localStorage 中保存当前身份标识的键 */
 export const FLOW_OPERATOR_IDENTITY_KEY = 'flow_operator_identity';
 
-/** 示例身份选项：与 issue #288 的演示场景对应 */
+/** 示例身份选项：与多身份演示场景对应（issue #288 / #297） */
 export const IDENTITY_OPTIONS = [
     { label: '默认身份', value: '' },
     { label: '部门1（department1）', value: 'department1' },
