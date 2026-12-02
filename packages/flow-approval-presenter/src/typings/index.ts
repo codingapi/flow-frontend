@@ -1,4 +1,4 @@
-import {FlowContent, ProcessNode} from "@coding-flow/flow-types";
+import {FlowContent, PrecheckNode, ProcessNode} from "@coding-flow/flow-types";
 
 /**
  * 流程审批布局组件属性
@@ -57,6 +57,14 @@ export interface FlowApprovalApi {
     processNodes(body: Record<string, any>, mockKey: string): Promise<ProcessNode[]>;
 
     action(body: Record<string, any>, mockKey: string): Promise<any>;
+
+    /**
+     * 下一节点审批人预检（issue #296，可选能力）。
+     *
+     * 发起/提交前预测直接下一节点能否取到审批人；宿主未实现时跳过预检，
+     * 由服务端提交时的阻断兜底，不影响既有接入方。
+     */
+    precheck?(body: Record<string, any>, mockKey: string): Promise<PrecheckNode[]>;
 
     revoke(id: any, mockKey: string): Promise<any>;
 

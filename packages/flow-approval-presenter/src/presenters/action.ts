@@ -324,6 +324,8 @@ export class FlowActionPresenter {
             }
             return await this.api.action(request, this.mockKey);
         } else {
+            // 发起前先预检直接下一节点，避免 create 成功、action 失败后留下一条停在开始节点的记录（issue #296）
+            await this.precheckBeforeCreate(actionId, workCode, formData);
             const createRequest = {
                 workCode,
                 formData,
@@ -352,6 +354,29 @@ export class FlowActionPresenter {
 
     public getCurrentFormData() {
         return this.formActionContext.save();
+    }
+
+    /**
+     * 发起前预检直接下一节点的审批人（issue #296）。
+     *
+     * 只在宿主实现了 {@link FlowApprovalApi.precheck} 且本次为通过类动作时执行：
+     * 下一节点脚本取不到人、且不能由用户指定时直接阻断，避免「create 成功但 action 失败」
+     * 留下一条停在开始节点的记录（发起人看到成功提示，实际流程没有流转）。
+     *
+     * @param actionId 动作 id
+     * @param workCode 流程编码
+     * @param formData 表单数据
+     */
+    private async precheckBeforeCreate(actionId: string, workCode: string, formData: any) {
+        if (!this.api.precheck || !this.isPassAction(actionId)) {
+            return;
+        }
+        const nodes = await this.api.precheck({workCode, actionId, formData}, this.mockKey);
+        const blocked = (nodes || []).find(node => !node.resolved && !node.selectable);
+        if (blocked) {
+            throw new Error(blocked.message
+                || `节点「${blocked.nodeName}」未匹配到审批人，流程无法继续`);
+        }
     }
 
     /**

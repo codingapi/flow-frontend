@@ -1,5 +1,5 @@
 import {FlowApprovalApi} from "@coding-flow/flow-approval-presenter";
-import {action as actionRecord, create as createRecord, processNodes as postProcessNodes,revoke as revokeRecord,urge as urgeRecord,resetSubProcess as resetSubProcessRecord,reissue as reissueRecord} from "@/api/record";
+import {action as actionRecord, create as createRecord, precheck as precheckRecord, processNodes as postProcessNodes,revoke as revokeRecord,urge as urgeRecord,resetSubProcess as resetSubProcessRecord,reissue as reissueRecord} from "@/api/record";
 
 export class FlowApprovalApiImpl implements FlowApprovalApi {
 
@@ -12,6 +12,17 @@ export class FlowApprovalApiImpl implements FlowApprovalApi {
 
     action =async (body: Record<string, any>,mockKey:string)=> {
         return await actionRecord(body,mockKey);
+    }
+
+    /**
+     * 下一节点审批人预检（issue #296）
+     */
+    precheck = async (body: Record<string, any>,mockKey:string)=> {
+        const response = await precheckRecord(body,mockKey);
+        if(response.success){
+            return response.data?.list || [];
+        }
+        return [];
     }
 
     processNodes =async (body: Record<string, any>,mockKey:string)=> {

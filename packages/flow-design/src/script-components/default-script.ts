@@ -44,12 +44,17 @@ def run(request){
         `
 
 
-// 默认异常触发，回退至开始节点
+// 默认异常提示文案（issue #296）
+export const DEFAULT_ERROR_TRIGGER_MESSAGE =
+    '流程未匹配到审批人，无法继续处理，请联系流程管理员';
+
+// 默认异常触发，异常提示（issue #296）
+// 不再默认回退到开始节点：回退会让流程停留在发起人手里，但发起人看到的是「发起成功」
 export const SCRIPT_DEFAULT_ERROR_TRIGGER =
-`// @SCRIPT_TITLE 回退至开始节点
-// @SCRIPT_META {"type":"node","node":"START"} 
+`// @SCRIPT_TITLE 异常提示
+// @SCRIPT_META {"type":"prompt"}
 def run(request){ 
-    return request.getStartNode().getId();
+    return [type:'prompt', message:'${DEFAULT_ERROR_TRIGGER_MESSAGE}']
 }
 `
 
