@@ -87,9 +87,6 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                     context.close();
                 }
             }
-        }).catch((error) => {
-            // 发起前预检阻断（issue #296）：下一节点取不到审批人，直接提示并终止
-            message.error(error?.message || '流程提交失败');
         });
     }
 

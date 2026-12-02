@@ -65,9 +65,6 @@ export const CustomAction: React.FC<FlowActionProps> = (props) => {
                                                 );
                                                 context.close();
                                             }
-                                        }).catch((error) => {
-                                            // 发起前预检阻断（issue #296）
-                                            message.error(error?.message || '流程提交失败');
                                         });
                                     }
                                 }
