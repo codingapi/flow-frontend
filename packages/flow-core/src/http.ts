@@ -39,7 +39,24 @@ export type Response = {
     total?: number;
 }
 
+/**
+ * 全局默认查询参数提供者：每次请求都会被调用，返回的键值会合并到请求的 query 参数中。
+ *
+ * <p>用于宿主向所有接口声明公共上下文（例如当前操作者身份 {@code operatorIdentity}），
+ * 避免每个页面、每个包各自拼参数。返回空对象表示不注入。
+ */
+export type DefaultQueryParamsProvider = () => Record<string, any>;
+
 export class HttpClient {
+    /**
+     * 全局默认查询参数提供者。宿主应在应用启动时设置一次，对所有 HttpClient 实例生效。
+     *
+     * <pre>
+     * HttpClient.defaultQueryParams = () => ({ operatorIdentity: localStorage.getItem('flow_operator_identity') || undefined });
+     * </pre>
+     */
+    public static defaultQueryParams: DefaultQueryParamsProvider = () => ({});
+
     private readonly api: AxiosInstance;
     private messageBox: MessageBox;
 
@@ -70,6 +87,15 @@ export class HttpClient {
                 config.headers = {
                     Authorization: `${token}`,
                 } as any;
+            }
+            // 合并宿主注入的公共 query 参数（例如当前操作者身份），
+            // POST 请求同样以 query 形式携带，后端用 request.getParameter 统一读取
+            const defaultParams = HttpClient.defaultQueryParams();
+            if (defaultParams && Object.keys(defaultParams).length > 0) {
+                config.params = {
+                    ...(config.params || {}),
+                    ...defaultParams,
+                };
             }
             return config;
         }, (error: any) => {

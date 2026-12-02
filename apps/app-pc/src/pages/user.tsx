@@ -23,10 +23,6 @@ const UserPage = () => {
             title: '账户',
         },
         {
-            dataIndex: 'identity',
-            title: '身份标识',
-        },
-        {
             dataIndex: 'flowManager',
             title: '角色',
             render: (value, record) => {
@@ -165,13 +161,6 @@ const UserPage = () => {
                                 required: true,
                             }
                         ]}
-                    >
-                        <Input/>
-                    </Form.Item>
-
-                    <Form.Item
-                        name="identity"
-                        label={"身份标识"}
                     >
                         <Input/>
                     </Form.Item>

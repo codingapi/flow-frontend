@@ -93,6 +93,14 @@ const TodoPage: React.FC = () => {
             title: '审批人',
         },
         {
+            dataIndex: 'currentOperatorIdentity',
+            title: '身份',
+            render: (value) => {
+                // 身份为空表示默认身份（issue #288）；待办 / 已办 / 抄送均按身份隔离
+                return value || '默认身份';
+            }
+        },
+        {
             dataIndex: 'recordState',
             title: '状态',
             render: (text) => {
