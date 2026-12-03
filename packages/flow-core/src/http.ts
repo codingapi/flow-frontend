@@ -40,10 +40,52 @@ export type Response = {
 }
 
 /**
+ * 全局默认请求头提供者：每次请求都会被调用，返回的键值会合并到请求头中（issue #301）。
+ *
+ * <p>请求上下文（例如当前操作身份）应放在请求头而不是 query：引擎的查询接口用
+ * `SearchRequest` 接收请求，会把 query 参数当作实体过滤字段解析，多带一个
+ * `operatorIdentity` 就会报 `Field operatorIdentity not found in class hierarchy`。
+ *
+ * <p>返回值约定：`undefined` / `null` 的键会被忽略；空字符串会被保留，
+ * 用于表达「显式选择默认身份」与「未携带」的区别。
+ */
+export type DefaultHeadersProvider = () => Record<string, string | undefined>;
+
+/**
+ * 把宿主注入的默认请求头合并到已有请求头上（issue #301）。
+ *
+ * <p>合并规则：`undefined` / `null` 的键跳过（表示本次不携带）；空字符串保留，
+ * 用于表达「显式选择默认身份」与「未携带该头」的区别。已有请求头中同名的值会被覆盖。
+ *
+ * @param headers  已有请求头
+ * @param provider 默认请求头提供者
+ * @returns 合并后的新对象，不修改入参
+ */
+export function mergeDefaultHeaders(
+    headers: Record<string, any>,
+    provider: DefaultHeadersProvider
+): Record<string, any> {
+    const merged: Record<string, any> = {...headers};
+    const defaults = provider ? provider() : undefined;
+    if (defaults) {
+        Object.keys(defaults).forEach((key) => {
+            const value = defaults[key];
+            if (value !== undefined && value !== null) {
+                merged[key] = value;
+            }
+        });
+    }
+    return merged;
+}
+
+/**
  * 全局默认查询参数提供者：每次请求都会被调用，返回的键值会合并到请求的 query 参数中。
  *
  * <p>用于宿主向所有接口声明公共上下文（例如当前操作者身份 {@code operatorIdentity}），
  * 避免每个页面、每个包各自拼参数。返回空对象表示不注入。
+ *
+ * <p>注意：身份等请求上下文请改用 {@link HttpClient.defaultHeaders}，不要放进 query，
+ * 否则会污染基于 `SearchRequest` 的列表接口（issue #301）。
  */
 export type DefaultQueryParamsProvider = () => Record<string, any>;
 
@@ -56,6 +98,15 @@ export class HttpClient {
      * </pre>
      */
     public static defaultQueryParams: DefaultQueryParamsProvider = () => ({});
+
+    /**
+     * 全局默认请求头提供者。宿主应在应用启动时设置一次，对所有 HttpClient 实例生效。
+     *
+     * <pre>
+     * HttpClient.defaultHeaders = () => ({ 'X-Operator-Identity': getOperatorIdentity() ?? undefined });
+     * </pre>
+     */
+    public static defaultHeaders: DefaultHeadersProvider = () => ({});
 
     /**
      * 公共查询参数生效的接口路径前缀，默认只注入流程引擎自身的接口（{@code /api/}）。
@@ -113,12 +164,15 @@ export class HttpClient {
 
     private addRequestInterceptors() {
         this.api.interceptors.request.use((config: any) => {
+            let headers: Record<string, any> = {...(config.headers || {})};
             const token = localStorage.getItem("token");
             if (token) {
-                config.headers = {
-                    Authorization: `${token}`,
-                } as any;
+                headers.Authorization = `${token}`;
             }
+            // 合并宿主注入的公共请求头（例如当前操作身份）。
+            // 身份等上下文必须走请求头：query 会被 SearchRequest 当成实体字段解析（issue #301）。
+            headers = mergeDefaultHeaders(headers, HttpClient.defaultHeaders);
+            config.headers = headers;
             // 合并宿主注入的公共 query 参数（例如当前操作者身份），
             // POST 请求同样以 query 形式携带，后端用 request.getParameter 统一读取。
             // 仅对白名单前缀（默认流程引擎的 /api/）生效，避免污染宿主自有接口的查询参数解析。
