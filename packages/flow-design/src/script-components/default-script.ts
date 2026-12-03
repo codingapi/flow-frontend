@@ -8,12 +8,12 @@ def run(request){
 `;
 
 
-// 默认操作人配置脚本，流程创建者
+// 默认操作人配置脚本，流程创建者（带身份，issue #303）
 export const SCRIPT_DEFAULT_OPERATOR_LOAD =
 `// @SCRIPT_TITLE 流程创建者  
 // @SCRIPT_META {"type":"creator"}
 def run(request){
-    return [request.getCreatedOperatorId()]
+    return [request.getCreatedOperatorKey()]
 }
 `;
 
