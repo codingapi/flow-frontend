@@ -4,7 +4,6 @@ import {done, list, notify, todo} from "@/api/record.ts";
 import dayjs from "dayjs";
 import {TextIcon} from "@coding-flow/flow-mobile-ui";
 import {useNavigate} from "react-router";
-import IdentitySwitch from "@/components/identity-switch";
 
 interface TodoListProps {
     type: 'todo' | 'done' | 'notify' | 'list';   // 固定类型，用于区分不同列表
@@ -92,11 +91,6 @@ const TodoPage: React.FC = () => {
 
     return (
         <div>
-            {/*
-              操作身份切换（issue #297）：身份决定取人脚本走哪条分支、本次操作写哪个身份留痕，
-              但不影响列表可见范围——待办 / 已办 / 抄送默认按人员跨身份查询。
-            */}
-            <IdentitySwitch/>
             <Tabs activeKey={currentKey} onChange={setCurrentKey}>
                 <Tabs.Tab title="待办" key="todo">
                     <TodoList type="todo"/>

@@ -1,16 +1,17 @@
 import React from "react";
-import { Button, Popup, Selector, Tag, Toast } from "antd-mobile";
+import { Button, Popup, Selector, Toast } from "antd-mobile";
 import { IDENTITY_OPTIONS, getOperatorIdentity, setOperatorIdentity } from "@/config/identity";
+import styles from "./index.module.css";
 
 /**
- * 移动端「操作身份」切换条（演示用）。
+ * 移动端「操作身份」切换（演示用）。
  *
  * <p>身份是「以什么身份办事」，不是「能看到什么数据」（issue #297）：切换后所有 {@code /api/} 请求
- * 都会带上 {@code operatorIdentity}，引擎据此决定取人脚本走哪条分支，并把本次操作身份写进记录留痕；
+ * 都会带上 {@code X-Operator-Identity}，引擎据此决定取人脚本走哪条分支，并把本次操作身份写进记录留痕；
  * 但列表可见范围不随身份变化（默认按人员跨身份查询）。
  *
- * <p>移动端用**页内横条 + 底部弹层**，不用悬浮球：审批页底部是「同意 / 拒绝」操作区，
- * 悬浮球会盖住按钮，误触代价太大。
+ * <p>入口是**首页（{@code pages/home.tsx}）上的一张卡片**，点击后弹出底部选择层：
+ * 待办列表不再为身份条预留顶部空间，审批页底部是「通过 / 拒绝」操作区也不会被遮挡。
  *
  * <p>切换后整页刷新：身份同时影响审批面板的可用动作、取人脚本上下文与本次提交的留痕身份。
  */
@@ -59,31 +60,29 @@ const IdentitySwitch: React.FC = () => {
 
     return (
         <>
+            {/* 入口卡片：挂在首页（pages/home.tsx），不占待办列表的顶部空间 */}
             <div
+                className={styles.card}
+                role="button"
+                aria-label={`操作身份：${applied || '默认身份'}，点击切换`}
                 onClick={handleOpen}
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 12px',
-                    background: '#fff',
-                    borderRadius: 8,
-                    margin: '8px 0',
-                }}
             >
-                <span style={{fontSize: 13, color: '#666'}}>操作身份</span>
-                <Tag color={applied ? 'primary' : 'default'}>{applied || '默认身份'}</Tag>
-                <span style={{marginLeft: 'auto', fontSize: 13, color: '#1677ff'}}>切换</span>
+                <span className={`${styles.dot} ${applied ? styles.dotActive : ''}`}/>
+                <span className={styles.label}>操作身份</span>
+                <span className={`${styles.value} ${applied ? styles.valueActive : ''}`}>
+                    {applied || '默认身份'}
+                </span>
+                <span className={styles.action}>切换</span>
             </div>
 
             <Popup
                 visible={open}
                 onMaskClick={() => setOpen(false)}
                 onClose={() => setOpen(false)}
-                bodyStyle={{borderTopLeftRadius: 12, borderTopRightRadius: 12}}
+                bodyClassName={styles.popupBody}
             >
-                <div style={{padding: 16}}>
-                    <div style={{fontSize: 16, fontWeight: 600, marginBottom: 12}}>选择操作身份</div>
+                <div className={styles.popupContent}>
+                    <div className={styles.popupTitle}>选择操作身份</div>
                     <Selector
                         columns={1}
                         value={[toOptionValue(value)]}
@@ -99,7 +98,7 @@ const IdentitySwitch: React.FC = () => {
                             setValue(fromOptionValue(selected[0]));
                         }}
                     />
-                    <div style={{fontSize: 12, color: '#999', margin: '8px 0 16px'}}>
+                    <div className={styles.popupTip}>
                         身份只影响流程操作与脚本匹配，不影响列表可见范围
                     </div>
                     <Button
