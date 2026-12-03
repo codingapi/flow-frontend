@@ -35,14 +35,16 @@ const App = () => {
     return (
         <React.StrictMode>
             <ConfigProvider locale={zhCN}>
-                {/* 注册组件必须在渲染期执行（registerFormItems 内部调用了 hook），
-                    不能放在 useEffect 异步回调里调用 */}
+                {/* 注册与路由必须处在同一个 Suspense 边界内，且路由作为注册组件的子节点：
+                    注册结果写入 @coding-form/form-engine 的模块级单例 FormRegistry，
+                    若两个边界并列，路由页面可能先于注册 commit（表单实例未注册，
+                    打开流程详情会抛 Form Instance must register）；同时 lazy chunk
+                    加载期间 fallback 为空，注册失败会被静默吞掉。
+                    由 Registrations 包住路由后，路由一定在注册完成后才挂载。 */}
                 <React.Suspense fallback={null}>
-                    <Registrations />
-                </React.Suspense>
-                {/* 路由页面均为 React.lazy 动态加载，必须提供 Suspense 兜底 */}
-                <React.Suspense fallback={null}>
-                    <RouterProvider router={hashRouters} />
+                    <Registrations>
+                        <RouterProvider router={hashRouters} />
+                    </Registrations>
                 </React.Suspense>
                 {/* 全局操作身份切换：身份只影响脚本匹配与操作留痕，不影响列表可见范围 */}
                 <IdentitySwitchHost/>

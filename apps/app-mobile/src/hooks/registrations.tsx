@@ -11,8 +11,11 @@ import { registerFormView } from "@/hooks/register-form-view";
  *
  * 通过 React.lazy 动态加载本模块，注册相关依赖（antd-mobile Form、表单组件等）
  * 不会进入首屏 chunk。
+ *
+ * 组件会把 children 透传下去，用于「路由必须晚于注册挂载」的约束：
+ * 见 src/index.tsx 中的 Single Suspense 写法。
  */
-const Registrations: React.FC = () => {
+const Registrations: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
 
     registerFormTypes();
     registerFormView();
@@ -21,7 +24,7 @@ const Registrations: React.FC = () => {
         console.log('register flow success.');
     }, []);
 
-    return null;
+    return <>{children}</>;
 };
 
 export default Registrations;
