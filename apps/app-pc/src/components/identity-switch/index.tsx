@@ -6,7 +6,7 @@ import { IDENTITY_OPTIONS, getOperatorIdentity, setOperatorIdentity } from "@/co
  * 当前操作身份切换器（演示用）。
  *
  * <p>身份是「以什么身份办事」，不是「能看到什么数据」（issue #297）：
- * 切换后后续请求仍带上 {@code operatorIdentity}，引擎据此决定取人脚本走哪条路径
+ * 切换后后续请求仍带上请求头 {@code X-Operator-Identity}，引擎据此决定取人脚本走哪条路径
  * （例如 a 身份对应 L1 领导、b 身份对应 L2 领导），并把本次操作身份写进记录留痕
  * （{@code createOperatorIdentity} / {@code submitOperatorIdentity}）。
  *

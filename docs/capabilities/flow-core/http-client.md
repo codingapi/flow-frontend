@@ -10,6 +10,9 @@ symbols:
   - HttpClient
   - MessageBox
   - Response
+  - DefaultHeadersProvider
+  - DefaultQueryParamsProvider
+  - mergeDefaultHeaders
 content_hash: c263693f4b69b45dfe5f44117f3c8736e01a4d42d10acb7bc9f8ab3a9bbb023b
 ---
 
@@ -71,6 +74,54 @@ type Response = {
 }
 ```
 
+## 全局扩展点
+
+`HttpClient` 有三个**静态**属性，宿主在应用启动时设置一次，对所有实例、所有包生效（`packages/flow-core/src/http.ts`）。它们是宿主注入公共上下文的唯一入口，不需要每个页面各自拼参数。
+
+| 静态属性 | 类型 | 默认值 | 作用 |
+|---|---|---|---|
+| `defaultHeaders` | `() => Record<string, string \| undefined>` | `() => ({})` | 每次请求合并到请求头 |
+| `defaultQueryParams` | `() => Record<string, any>` | `() => ({})` | 每次请求合并到 query 参数 |
+| `defaultQueryParamsPathPrefixes` | `string[]` | `['/api/']` | `defaultQueryParams` 生效的路径前缀白名单 |
+
+### 合并规则
+
+| 规则 | 请求头 | query 参数 |
+|---|---|---|
+| 值为 `undefined` / `null` | 跳过（本次不携带） | 跳过 |
+| 值为空字符串 | **保留**，用于表达「显式选择默认身份」 | 保留 |
+| 与已有同名参数冲突 | 默认值覆盖 | 默认值覆盖 |
+| 生效范围 | 全部请求 | 仅 `defaultQueryParamsPathPrefixes` 命中的请求 |
+
+```typescript
+import { HttpClient } from "@coding-flow/flow-core";
+
+// 启动时设置一次（示例见 apps/app-pc/src/api/index.ts）
+HttpClient.defaultHeaders = () => {
+    const identity = getOperatorIdentity();
+    // null 表示「未选择」→ 不携带该头，由后端回退到登录用户自身身份
+    return identity === null ? {} : {"X-Operator-Identity": identity};
+};
+```
+
+### 为什么身份必须走请求头
+
+引擎的部分查询接口（如 `/api/query/workflow/list`）用 `SearchRequest` 接收请求，会把**所有** query 参数当作实体过滤字段解析。多带一个 `operatorIdentity` 就会抛 `Field operatorIdentity not found in class hierarchy`，待办 / 已办 / 抄送 / 流程列表全部 500。
+
+因此：**请求上下文（当前操作身份等）放 `defaultHeaders`，不要放 `defaultQueryParams`。** `defaultQueryParams` 只用于确实需要以 query 形式传递、且只作用于流程引擎接口的公共参数。
+
+### 前缀白名单不要放宽
+
+`defaultQueryParamsPathPrefixes` 默认只含 `/api/`（流程引擎接口）。**不要**改成「所有请求」或 `['/']`：宿主自有接口常把 query 参数直接映射成查询条件（`SearchRequest` / `FastRepository`），多一个未声明的参数同样会 500。
+
+补充规则（实现层）：
+
+- 绝对地址（`http://` / `https://` 开头）的请求即使命中前缀也不注入，避免把身份发给第三方；
+- 白名单为空数组时**显式关闭**注入；
+- 匹配时把 `baseURL` 与 `url` 拼成完整路径再比较，宿主配置了 `baseURL` 也不会失效。
+
 ## 使用实例
 
 各业务模块的 API 层均通过 `HttpClient` 实例封装后端接口调用，如审批 API、设计面板 API 等。
+
+宿主接入身份的具体做法（注入方式、切换入口、列表展示口径）见 [多身份接入](../../integration/operator-identity.md)。

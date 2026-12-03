@@ -107,6 +107,7 @@ React 18、TypeScript 5、pnpm 10、Rsbuild/Rslib（构建）、@rstest/core（�
 ### 基本规范
 
 - **与用户沟通及编写文档时，所有内容必须使用中文表述**
+- **修改任何文档前必须先读 [文档编写与维护规范](./docs/conventions/docs/documentation.md)**：三类文档各有唯一归属，过程记录不入 `conventions/`，代码是唯一事实源
 - **在每次修改代码以后，要执行本地化的编译验证确保代码没有错误**
 - 前端包管理使用 pnpm（根据用户配置）
 - 前端文件命名规范：使用小写字母 + 下划线组合（如 `script_editor.tsx`、`variable_picker.tsx`）
