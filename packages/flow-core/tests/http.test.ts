@@ -1,5 +1,5 @@
 import {describe, expect, it, beforeEach, afterEach} from '@rstest/core';
-import {FLOW_HTTP_TIMEOUT_KEY, resolveHttpTimeout} from "@/http";
+import {FLOW_HTTP_TIMEOUT_KEY, mergeDefaultHeaders, resolveHttpTimeout} from "@/http";
 
 describe('resolveHttpTimeout', () => {
 
@@ -44,5 +44,47 @@ describe('resolveHttpTimeout', () => {
         localStorage.setItem(FLOW_HTTP_TIMEOUT_KEY, '2500.5');
         const timeout = resolveHttpTimeout();
         expect(timeout).toEqual(2500.5);
+    });
+});
+
+describe('mergeDefaultHeaders（issue #301）', () => {
+
+    it('未注入默认请求头时保持原样', () => {
+        const headers = {Authorization: 'token'};
+        expect(mergeDefaultHeaders(headers, () => ({}))).toEqual(headers);
+    });
+
+    it('注入身份请求头且不覆盖 Authorization', () => {
+        const merged = mergeDefaultHeaders(
+            {Authorization: 'token'},
+            () => ({'X-Operator-Identity': 'department1'})
+        );
+        expect(merged.Authorization).toEqual('token');
+        expect(merged['X-Operator-Identity']).toEqual('department1');
+    });
+
+    it('身份为空串时保留该请求头，表达「显式默认身份」', () => {
+        const merged = mergeDefaultHeaders({}, () => ({'X-Operator-Identity': ''}));
+        expect(Object.keys(merged)).toContain('X-Operator-Identity');
+        expect(merged['X-Operator-Identity']).toEqual('');
+    });
+
+    it('值为 undefined 时跳过该请求头，表达「未设置身份」', () => {
+        const merged = mergeDefaultHeaders({}, () => ({'X-Operator-Identity': undefined}));
+        expect(Object.keys(merged)).not.toContain('X-Operator-Identity');
+    });
+
+    it('同名请求头由默认值覆盖', () => {
+        const merged = mergeDefaultHeaders(
+            {'X-Operator-Identity': 'old'},
+            () => ({'X-Operator-Identity': 'department2'})
+        );
+        expect(merged['X-Operator-Identity']).toEqual('department2');
+    });
+
+    it('不修改传入的请求头对象', () => {
+        const headers = {Authorization: 'token'};
+        mergeDefaultHeaders(headers, () => ({'X-Operator-Identity': 'department1'}));
+        expect(headers).toEqual({Authorization: 'token'});
     });
 });
