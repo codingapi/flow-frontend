@@ -52,7 +52,7 @@ export const DEFAULT_ERROR_TRIGGER_MESSAGE =
 // 不再默认回退到开始节点：回退会让流程停留在发起人手里，但发起人看到的是「发起成功」
 export const SCRIPT_DEFAULT_ERROR_TRIGGER =
 `// @SCRIPT_TITLE 异常提示
-// @SCRIPT_META {"type":"prompt"}
+// @SCRIPT_META {"type":"prompt","message":"${DEFAULT_ERROR_TRIGGER_MESSAGE}"}
 def run(request){ 
     return [type:'prompt', message:'${DEFAULT_ERROR_TRIGGER_MESSAGE}']
 }

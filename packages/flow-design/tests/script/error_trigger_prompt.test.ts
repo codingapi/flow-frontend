@@ -46,4 +46,29 @@ describe('ErrorTriggerScriptUtils', () => {
         expect(script).toContain("type:'prompt'");
         expect(script).toContain("message:''");
     });
+
+    it('setPrompt 应把文案写入元数据，保证重新打开时能回显', () => {
+        const script = ErrorTriggerScriptUtils.setPrompt("流程'卡住'，请联系管理员");
+        const meta = JSON.parse(GroovyScriptConvertorUtil.getScriptMeta(script) as string);
+
+        expect(meta.type).toBe('prompt');
+        expect(meta.message).toBe("流程'卡住'，请联系管理员");
+        expect(ErrorTriggerScriptUtils.getPromptMessage(script)).toBe("流程'卡住'，请联系管理员");
+    });
+
+    it('getPromptMessage 应兼容未写元数据的历史脚本与手写脚本', () => {
+        const legacy = `// @SCRIPT_TITLE 异常提示
+// @SCRIPT_META {"type":"prompt"}
+def run(request){
+    return [type:'prompt', message:'没有可用审批人']
+}`;
+
+        expect(ErrorTriggerScriptUtils.getPromptMessage(legacy)).toBe('没有可用审批人');
+        expect(ErrorTriggerScriptUtils.getPromptMessage('')).toBe('');
+    });
+
+    it('默认异常触发脚本应能回显默认文案', () => {
+        expect(ErrorTriggerScriptUtils.getPromptMessage(SCRIPT_DEFAULT_ERROR_TRIGGER))
+            .toBe(DEFAULT_ERROR_TRIGGER_MESSAGE);
+    });
 });
