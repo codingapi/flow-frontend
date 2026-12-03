@@ -2,7 +2,8 @@
  * 示例应用的「操作身份」（operatorIdentity）配置。
  *
  * <p>身份是**运行期选择的操作视角**：同一用户（如 user1）可以在不同事项上以 department1 / department2 参与流程。
- * 示例把当前身份存在 localStorage 并通过所有请求的 query 参数 {@code operatorIdentity} 传给后端，
+ * 示例把当前身份存在 localStorage，并由 {@code HttpClient.defaultHeaders} 以请求头 {@code X-Operator-Identity}
+ * 随所有请求下发给后端（不要用 query 参数：引擎的列表接口会把 query 参数当实体字段解析而 500），
  * 后端据此加载「带身份的操作者副本」：取人脚本按该身份走对应分支，本次操作身份写入记录留痕
  * （{@code createOperatorIdentity} / {@code submitOperatorIdentity}）。
  *
