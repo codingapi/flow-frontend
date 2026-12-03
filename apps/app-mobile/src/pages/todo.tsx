@@ -1,4 +1,4 @@
-import {Empty, List, Tabs} from "antd-mobile";
+import {Empty, List, Tag, Tabs} from "antd-mobile";
 import React from "react";
 import {done, list, notify, todo} from "@/api/record.ts";
 import dayjs from "dayjs";
@@ -52,36 +52,53 @@ const TodoList: React.FC<TodoListProps> = ({type}) => {
         <List
             style={{'--border-top': 'none'}}
         >
-            {records.map((record) => (
-                <List.Item
-                    style={{
-                        padding: 8,
-                    }}
-                    onClick={() => {
-                        handleApproval(record.recordId);
-                    }}
-                    key={record.recordId}
-                    prefix={(
-                        <TextIcon text={record.workTitle}/>
-                    )}
-                    description={(
-                        <>
-                            <div>{record.nodeName} {record.workTitle}</div>
-                            <div>实例编码：{record.processId}</div>
-                            {/* 记录归属身份（留痕信息）：列表本身不按身份过滤（issue #297） */}
-                            <div>身份：{record.currentOperatorIdentity || '默认身份'}</div>
-                        </>
-                    )}
-                    extra={
-                        <div style={{display: "flex", flexDirection: "column", alignItems: "flex-end"}}>
-                            <span>{dayjs(record.createTime).format("YYYY-MM-DD HH:mm:ss")}</span>
-                            <span style={{marginTop: 4}}>{record.currentOperatorName}</span>
-                        </div>
-                    }
-                >
-                    {record.title}
-                </List.Item>
-            ))}
+            {records.map((record) => {
+                // 「谁 + 以什么身份」合并展示，避免单独一列「身份」语义不清。
+                // 待办/抄送/全部：展示待办归属人与归属身份（issue #288）；
+                // 已办：优先展示实际办理人与办理身份（issue #306），历史数据回退到归属人。
+                // 列表本身不按身份过滤（issue #297），身份为空表示默认身份。
+                const isDone = type === 'done';
+                const operatorName = isDone
+                    ? (record.handleOperatorName || record.currentOperatorName)
+                    : record.currentOperatorName;
+                const operatorIdentity = isDone
+                    ? (record.handleOperatorIdentity || record.currentOperatorIdentity)
+                    : record.currentOperatorIdentity;
+                return (
+                    <List.Item
+                        style={{
+                            padding: 8,
+                        }}
+                        onClick={() => {
+                            handleApproval(record.recordId);
+                        }}
+                        key={record.recordId}
+                        prefix={(
+                            <TextIcon text={record.workTitle}/>
+                        )}
+                        description={(
+                            <>
+                                <div>{record.nodeName} {record.workTitle}</div>
+                                <div>实例编码：{record.processId}</div>
+                            </>
+                        )}
+                        extra={
+                            <div style={{display: "flex", flexDirection: "column", alignItems: "flex-end"}}>
+                                <span>{dayjs(record.createTime).format("YYYY-MM-DD HH:mm:ss")}</span>
+                                <span style={{marginTop: 4}}>{operatorName}</span>
+                                <Tag
+                                    style={{marginTop: 2}}
+                                    color={operatorIdentity ? 'primary' : 'default'}
+                                >
+                                    {operatorIdentity || '默认身份'}
+                                </Tag>
+                            </div>
+                        }
+                    >
+                        {record.title}
+                    </List.Item>
+                );
+            })}
         </List>
     );
 };
