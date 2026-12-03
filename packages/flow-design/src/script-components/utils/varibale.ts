@@ -62,6 +62,39 @@ export class GroovyVariableUtil {
                 tag: VariableTag.OPERATOR,
                 order: 7,
             },
+            // 以下为「人员id + 身份」标识，供取人脚本作为返回值使用（issue #303）
+            {
+                label: '流程创建者标识（含身份）',
+                value: 'request.getCreatedOperatorKey()',
+                expression: '${流程创建者标识}',
+                tag: VariableTag.OPERATOR,
+                type:'LONG',
+                order: 70,
+            },
+            {
+                label: '当前审批人标识（含身份）',
+                value: 'request.getCurrentOperatorKey()',
+                expression: '${当前审批人标识}',
+                tag: VariableTag.OPERATOR,
+                type:'LONG',
+                order: 71,
+            },
+            {
+                label: '流程提交人标识（含身份）',
+                value: 'request.getSubmitOperatorKey()',
+                expression: '${流程提交人标识}',
+                tag: VariableTag.OPERATOR,
+                type:'LONG',
+                order: 72,
+            },
+            {
+                label: '上一节点审批人（含身份）',
+                value: 'request.findPreviousNodeOperators()',
+                expression: '${上一节点审批人}',
+                tag: VariableTag.OPERATOR,
+                type:'LONG',
+                order: 73,
+            },
 
             // ========== 流程相关 ==========
             {

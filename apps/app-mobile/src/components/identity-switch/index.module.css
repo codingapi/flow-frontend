@@ -1,0 +1,78 @@
+/**
+ * 移动端「操作身份」入口样式（挂在首页，不占待办列表空间）。
+ */
+.card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.card:active {
+    background: #f5f5f5;
+}
+
+.dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #bfbfbf;
+}
+
+.dotActive {
+    background: var(--adm-color-primary, #1677ff);
+}
+
+.label {
+    font-size: 13px;
+    color: #666;
+}
+
+.value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+}
+
+.valueActive {
+    color: var(--adm-color-primary, #1677ff);
+}
+
+.action {
+    margin-left: auto;
+    flex: none;
+    font-size: 13px;
+    color: var(--adm-color-primary, #1677ff);
+}
+
+.popupBody {
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+}
+
+.popupContent {
+    padding: 16px;
+}
+
+.popupTitle {
+    margin-bottom: 12px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.popupTip {
+    margin: 8px 0 16px;
+    font-size: 12px;
+    color: #999;
+}
