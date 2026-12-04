@@ -1,7 +1,7 @@
 import React from "react";
 import { GroovyScriptContent } from "@/script-components/components/groovy-script-modal";
 import { GroovyCodeEditor } from '@/components/groovy-code';
-import { compile } from "@/api/script";
+import { useScriptReference } from '@/script-components/provider';
 import { message } from "antd";
 import { FlowMessageKey, FlowMessageRegistry } from "@coding-flow/flow-core";
 
@@ -9,6 +9,7 @@ export const AdvancedScriptEditor: React.FC<GroovyScriptContent> = (props) => {
 
 
     const { script, onChange, readonly } = props;
+    const provider = useScriptReference();
 
     const handleChange = (value: string) => {
         if (!readonly) {
@@ -26,7 +27,7 @@ export const AdvancedScriptEditor: React.FC<GroovyScriptContent> = (props) => {
             placeholder={"请输入脚本..."}
             onCompile={(code) => {
                 console.log('编译脚本:', code);
-                compile({ script: code }).then((res: any) => {
+                provider.compile(code).then((res) => {
                     if (res.success) {
                         message.success(
                             FlowMessageRegistry.getInstance().get(FlowMessageKey.DESIGN_SCRIPT_COMPILE_SUCCESS)
@@ -35,7 +36,7 @@ export const AdvancedScriptEditor: React.FC<GroovyScriptContent> = (props) => {
                         message.error(
                             FlowMessageRegistry.getInstance().get(
                                 FlowMessageKey.DESIGN_SCRIPT_COMPILE_FAILED,
-                                { message: res.message }
+                                { message: res.message ?? '' }
                             )
                         );
                     }

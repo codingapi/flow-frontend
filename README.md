@@ -326,6 +326,11 @@ pnpm run test:flow-mobile-form
 pnpm run test:flow-mobile-approval
 ```
 
+
+## 脚本引用模式
+
+设计器通过 `ScriptReferenceProvider` 读写流程定义中的脚本引用，支持 `key`（默认，兼容既有数据）与 `inline`（正文直存）两种形态，由应用侧通过上下文配置注入。详见 [docs/integration/script-reference.md](./docs/integration/script-reference.md)。
+
 ## 许可证
 
 本项目为 Flow Engine 的前端部分，遵循主项目的 [LICENSE](./LICENSE)。

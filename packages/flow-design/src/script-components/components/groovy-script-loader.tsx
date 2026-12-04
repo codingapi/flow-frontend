@@ -1,80 +1,73 @@
-import { getScript, save } from '@/api/script';
 import React from 'react';
 import {EventBus} from "@coding-flow/flow-core";
+import {useScriptReference} from '@/script-components/provider';
 
 /**
- * 脚本内容更新事件
- * 当某 scriptKey 对应的脚本内容被编辑保存后广播，通知所有订阅该 key 的实例（如画布与侧边栏）
- * 立即用最新内容刷新，避免因 key 不变而无法感知内容变化。
- * 回调签名：(key: string, content: string) => void
+ * 脚本内容更新事件。
+ * 某个脚本引用对应的内容被编辑保存后广播，通知所有订阅该引用的实例（如画布与侧边栏）
+ * 立即用最新内容刷新。回调签名：(ref: string, content: string) => void
  */
 const SCRIPT_UPDATED_EVENT = 'groovy-script-updated';
 
 export interface GroovyScriptLoaderProps {
-    // script key
+    /** 流程定义中的脚本引用（key 或正文，由 Provider 解释） */
     value?: string;
-    // onChange 
     onChange?: (value: string) => void;
     content: React.ComponentType<GroovyScriptLoaderContent>;
 }
 
-
 export interface GroovyScriptLoaderContent {
-    // script key 
+    /** 脚本引用（保留 scriptKey 名称以兼容既有视图组件） */
     scriptKey: string;
-    // script 
+    /** 脚本正文 */
     value?: string;
-    // script on change
     onChange?: (value: string) => void;
 }
 
-
 export const GroovyScriptLoader: React.FC<GroovyScriptLoaderProps> = (props) => {
 
-    const scriptKey = props.value || '';
+    const provider = useScriptReference();
+    const scriptRef = props.value || '';
 
     const [script, setScript] = React.useState('');
 
     const ScriptContent = props.content;
 
-    const handlerSaveScript = (script: string) => {
-        save({
-            key: scriptKey,
-            script: script
-        }).then((res: any) => {
-
-        });
-    }
-
-
-    const handleScriptChange = (currentScript: string) => {
+    const handleScriptChange = async (currentScript: string) => {
         if (script === currentScript) {
             return;
         }
-        console.log('script changed', currentScript);
-        handlerSaveScript(currentScript);
-        // 广播脚本内容更新，让画布等其他订阅该 key 的实例同步刷新
-        EventBus.getInstance().emit(SCRIPT_UPDATED_EVENT, scriptKey, currentScript);
+        // 由 Provider 决定写回流程定义的是 key 还是正文
+        const nextRef = await provider.persist(scriptRef, currentScript);
+        EventBus.getInstance().emit(SCRIPT_UPDATED_EVENT, nextRef, currentScript);
         setScript(currentScript);
-
-        props.onChange?.(scriptKey);
-    }
+        props.onChange?.(nextRef);
+    };
 
     React.useEffect(() => {
-        if (scriptKey) {
-            getScript(scriptKey).then((res: any) => {
-                setScript(res.data);
-            });
-        }
-    }, [scriptKey]);
-
-    // 订阅脚本内容更新：当同一 scriptKey 的内容在其他实例被编辑保存时，立即同步最新内容
-    React.useEffect(() => {
-        if (!scriptKey) {
+        if (!scriptRef) {
+            setScript('');
             return;
         }
-        const handler = (key: string, content: string) => {
-            if (key === scriptKey) {
+        let active = true;
+        provider.resolve(scriptRef)
+            .then((content) => {
+                if (active) setScript(content ?? '');
+            })
+            .catch(() => {
+                if (active) setScript('');
+            });
+        return () => {
+            active = false;
+        };
+    }, [scriptRef, provider]);
+
+    React.useEffect(() => {
+        if (!scriptRef) {
+            return;
+        }
+        const handler = (ref: string, content: string) => {
+            if (ref === scriptRef) {
                 setScript(content);
             }
         };
@@ -82,17 +75,11 @@ export const GroovyScriptLoader: React.FC<GroovyScriptLoaderProps> = (props) => 
         return () => {
             EventBus.getInstance().off(SCRIPT_UPDATED_EVENT, handler);
         };
-    }, [scriptKey]);
-
-    React.useEffect(() => {
-        return () => {
-            setScript('');
-        };
-    }, []);
+    }, [scriptRef]);
 
     return (
         <ScriptContent
-            scriptKey={scriptKey}
+            scriptKey={scriptRef}
             value={script}
             onChange={handleScriptChange}
         />
