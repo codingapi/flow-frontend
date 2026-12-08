@@ -1139,16 +1139,17 @@ export interface DesignViewPluginAction {
 
 | 常量 | @SCRIPT_TITLE | 用途 |
 |------|---------------|------|
-| `SCRIPT_DEFAULT_OPERATOR_CREATE` | 任意人员 | 发起人范围 |
+| `SCRIPT_DEFAULT_OPERATOR_CREATE` | 任意用户 | 发起人范围 |
 | `SCRIPT_DEFAULT_OPERATOR_LOAD` | 流程创建者 | 操作人配置 |
-| `SCRIPT_INITIATOR_SELECT` | 发起人设定 | 操作人范围 |
-| `SCRIPT_APPROVER_SELECT` | 审批人设定 | 操作人范围 |
-| `SCRIPT_DEFAULT_NODE_TITLE` | 您有一条待办消息 | 节点标题 |
-| `SCRIPT_DEFAULT_ERROR_TRIGGER` | 异常提示 | 异常触发（默认阻断并提示「流程未匹配到审批人」） |
+| `SCRIPT_INITIATOR_SELECT` | 发起人设定 | 操作人范围（预留，当前界面未开放） |
+| `SCRIPT_APPROVER_SELECT` | 审批人设定 | 操作人范围（预留，当前界面未开放） |
+| `SCRIPT_DEFAULT_NODE_TITLE` | 你有一条待办 | 节点标题 |
+| `SCRIPT_DEFAULT_ERROR_TRIGGER` | 异常提示 | 异常触发（默认阻断并提示「流程未匹配到审批人」，meta 只含 `type`，文案在脚本正文） |
 | `SCRIPT_DEFAULT_CONDITION` / `SCRIPT_DEFAULT_ROUTER` / `SCRIPT_DEFAULT_TRIGGER` / `SCRIPT_DEFAULT_CUSTOM` | 对应默认值 | 条件 / 路由 / 触发 / 自定义动作 |
 | `SCRIPT_DEFAULT_SUB_PROCESS` / `SCRIPT_DEFAULT_SUB_PROCESS_RESULT` | 创建当前流程 / 全部子流程结束后继续 | 子流程 |
 
 > 默认取人脚本返回 `[request.getCreatedOperatorKey()]`，创建者以发起时的身份参与；需要其他身份时返回 `OperatorKey` 或 `IFlowOperator`。
+> 默认脚本文案与行尾空白必须与后端 `ScriptDefaultConstants` 逐字节一致；「重置脚本」按槽位使用各自的默认常量（发起人范围用 `SCRIPT_DEFAULT_OPERATOR_CREATE`，操作人配置用 `SCRIPT_DEFAULT_OPERATOR_LOAD`），不得串用。
 
 ### 5.4 设计器动作表单 ActionFactory
 
