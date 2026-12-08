@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {Input} from "antd";
 import {CardForm, Panel} from "@coding-flow/flow-pc-ui";
 import {useDesignContext} from "@/components/design-panel/hooks/use-design-context";
@@ -143,7 +144,8 @@ export const TabBase = () => {
                     ]}
                 >
                     <GroovyScriptLoader
-                        content={FlowCreateOperatorEditor}
+                            metaType={FlowScriptMetaType.OPERATOR_MATCH}
+                            content={FlowCreateOperatorEditor}
                     />
                 </CardForm.Item>
             </CardForm>

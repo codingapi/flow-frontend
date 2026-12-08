@@ -10,8 +10,8 @@ export interface GroovyScriptModalProps {
     type: ScriptType;
     /** 脚本 */
     script: string;
-    /** 脚本键 */
-    scriptKey: string;
+    /** 脚本槽位类型 */
+    metaType: string;
     /** 重置脚本 */
     resetScript?: () => string;
     /** 变量映射列表 */
@@ -36,8 +36,8 @@ export interface GroovyScriptContent {
     type: ScriptType;
     /** 当前脚本 */
     script: string;
-    /** 脚本键 */
-    scriptKey: string;
+    /** 脚本槽位类型 */
+    metaType: string;
     /** 变量映射列表 */
     variables: GroovyVariableMapping[];
     /** 确认回调 */
@@ -88,7 +88,7 @@ const GroovyScriptContentComponent: React.FC<GroovyScriptContentComponentProps> 
         <GroovyContent
             action={actionRef}
             type={props.type}
-            scriptKey={props.scriptKey}
+            metaType={props.metaType}
             script={content}
             variables={props.variables}
             onChange={setContent}

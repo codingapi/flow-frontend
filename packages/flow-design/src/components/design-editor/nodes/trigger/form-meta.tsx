@@ -1,4 +1,5 @@
 import {provideJsonSchemaOutputs, syncVariableTitle,} from '@flowgram.ai/form-materials';
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {FormMeta, FormRenderProps, ValidateTrigger,} from '@flowgram.ai/fixed-layout-editor';
 
 import {FlowNodeJSON} from '../../typings';
@@ -25,7 +26,7 @@ export const renderForm = (data: FormRenderProps<FlowNodeJSON['data']>) => {
     return (
         <NodePanel data={data}>
             <NodeHeader/>
-            <NodeHint fieldName={"TriggerStrategy.script"}/>
+            <NodeHint metaType={FlowScriptMetaType.TRIGGER} fieldName={"TriggerStrategy.script"}/>
         </NodePanel>
     );
 };

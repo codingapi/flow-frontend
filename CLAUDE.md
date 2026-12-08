@@ -93,6 +93,12 @@ app-mobile (依赖 flow-mobile-ui + flow-mobile-approval)
 - 19 种节点类型通过 `FlowNodeRegistry` 接口定义元数据并注册到 Flowgram 编辑器
 - 主体节点（Start/End/Approval/Handle/Router/Condition/Parallel 等 13 种）+ 分支节点（block 类型 6 种）
 
+**脚本 REF 契约** — 流程定义中的 Groovy 脚本（flow-design）：
+- 业务对象上的脚本字段为 `{ key, content }`；持久化只写 key，正文存后端 `t_script_key`
+- 设计器按 `metaType` 拉取元数据（`GET /api/script/metadata/{metaType}`），编译走 `POST /api/script/compile`
+- 脚本正文随流程定义一起提交，编辑时只改前端状态，不按 key 即时保存
+- 新建节点/默认脚本在保存前 key 为空；保存后使用返回的 `{ key, content }` 更新前端状态
+
 **Redux Store 规范** — 各模块统一遵循的 Store 创建模式：
 - `createSlice` + 唯一 `updateState` reducer + `immer.original()` + `Object.assign`
 - 详见 `docs/conventions/flow-design/redux-store.md`

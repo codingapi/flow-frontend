@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { Button, Form, Space, Switch } from "antd";
 import { Field, FieldRenderProps } from "@flowgram.ai/fixed-layout-editor";
 import { GroovyScriptPreview } from "@/script-components/components/groovy-script-preview";
@@ -14,7 +15,7 @@ import styles from "./sub_process.module.scss";
 interface SubProcessStrategyContentProps {
     value?: string;
     onChange?: (value: string) => void;
-    scriptKey: string;
+    metaType: string;
 }
 
 export const normalizeShowParentProcessRecords = (value?: boolean): boolean => value === true;
@@ -48,7 +49,7 @@ const SubProcessScriptContent: React.FC<SubProcessStrategyContentProps> = (props
                     props.onChange?.(value)
                 }}
                 script={value}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
             />
         </Space.Compact>
     )
@@ -73,7 +74,7 @@ const SubProcessResultScriptContent: React.FC<SubProcessStrategyContentProps> = 
                 onCancel={() => setVisible(false)}
                 onConfirm={script => props.onChange?.(script)}
                 script={value}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
             />
         </Space.Compact>
     );
@@ -106,6 +107,8 @@ export const SubProcessStrategy: React.FC = () => {
                     name={"SubProcessStrategy.script"}
                     render={({ field: { value, onChange } }: FieldRenderProps<string>) => (
                         <GroovyScriptLoader
+
+                            metaType={FlowScriptMetaType.SUB_PROCESS}
                             content={SubProcessScriptContent}
                             value={value}
                             onChange={onChange}
@@ -127,6 +130,8 @@ export const SubProcessStrategy: React.FC = () => {
                     name={"SubProcessStrategy.resultScript"}
                     render={({field: {value, onChange}}: FieldRenderProps<string>) => (
                         <GroovyScriptLoader
+
+                            metaType={FlowScriptMetaType.SUB_PROCESS_RESULT}
                             content={SubProcessResultScriptContent}
                             value={value}
                             onChange={onChange}

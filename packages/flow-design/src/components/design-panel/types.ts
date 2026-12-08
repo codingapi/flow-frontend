@@ -1,5 +1,5 @@
 // Tab布局类型
-import { FlowForm, NodeType, FlowAction } from "@coding-flow/flow-types";
+import { FlowForm, NodeType, FlowAction, FlowScriptRef } from "@coding-flow/flow-types";
 
 export type TabPanelType = 'base' | 'form' | 'flow' | 'setting';
 
@@ -31,8 +31,8 @@ export interface Workflow {
     code: string;
     // 流程表单
     form: FlowForm;
-    // 流程创建人脚本
-    operatorCreateScript: string;
+    // 流程创建人脚本（设计器状态为 {key, content}；兼容历史 key 字符串）
+    operatorCreateScript: string | FlowScriptRef;
     // 流程策略
     strategies?: any[];
     // 流程节点
@@ -58,8 +58,8 @@ export interface FlowNode {
     strategies: any[];
     // 节点条件块
     blocks?: FlowNode[];
-    // 节点表达式
-    script?: string;
+    // 节点表达式（设计器状态为 {key, content}；兼容历史 key 字符串）
+    script?: string | FlowScriptRef;
     // 视图代码
     code?: string;
     // 节点视图
@@ -107,7 +107,7 @@ export interface DesignPanelApi {
 
     load(id: string): Promise<Workflow>;
 
-    save(body: any): Promise<void>;
+    save(body: any): Promise<Workflow>;
 
     createNode(type: string): Promise<FlowNode>;
 }

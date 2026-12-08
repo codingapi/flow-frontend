@@ -59,7 +59,7 @@ export const ActionCustomView: React.FC<ActionCustomViewPlugin> = (props) => {
                 resetScript={()=>{
                     return SCRIPT_DEFAULT_CUSTOM;
                 }}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
                 script={props.value || ""}
                 onConfirm={(script) => {
                     props.onChange?.(script);

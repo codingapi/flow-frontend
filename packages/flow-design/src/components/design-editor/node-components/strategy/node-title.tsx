@@ -1,4 +1,5 @@
 import React from 'react';
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { Button, Form, Space } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import { Field, FieldRenderProps } from '@flowgram.ai/fixed-layout-editor';
@@ -39,7 +40,7 @@ const NodeTitleConfigContent: React.FC<GroovyScriptLoaderContent> = (props) => {
                 onConfirm={(script) => {
                     props.onChange?.(script);
                 }}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
             />
         </Space.Compact>
     )
@@ -65,7 +66,8 @@ export const NodeTitleStrategy: React.FC = () => {
                             const { value, onChange } = props.field;
                             return (
                                 <GroovyScriptLoader
-                                    content={NodeTitleConfigContent}
+                            metaType={FlowScriptMetaType.NODE_TITLE}
+                            content={NodeTitleConfigContent}
                                     value={value}
                                     onChange={onChange}
                                 />

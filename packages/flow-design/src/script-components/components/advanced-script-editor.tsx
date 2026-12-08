@@ -20,7 +20,7 @@ export const AdvancedScriptEditor: React.FC<GroovyScriptContent> = (props) => {
         <GroovyCodeEditor
             title={props.title}
             value={script}
-            scriptKey={props.scriptKey}
+            metaType={props.metaType}
             readonly={readonly}
             onChange={handleChange}
             placeholder={"请输入脚本..."}

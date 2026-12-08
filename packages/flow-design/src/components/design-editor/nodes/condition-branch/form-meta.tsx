@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {provideJsonSchemaOutputs, syncVariableTitle,} from '@flowgram.ai/form-materials';
 import {FormMeta, FormRenderProps, ValidateTrigger,} from '@flowgram.ai/fixed-layout-editor';
 import {FlowNodeJSON} from '../../typings';
@@ -24,7 +25,7 @@ export const renderForm = (data: FormRenderProps<FlowNodeJSON['data']>) => {
     return (
         <NodePanel data={data}>
             <NodeHeader/>
-            <NodeHint fieldName={"script"}/>
+            <NodeHint metaType={FlowScriptMetaType.CONDITION} fieldName={"script"}/>
         </NodePanel>
     );
 };

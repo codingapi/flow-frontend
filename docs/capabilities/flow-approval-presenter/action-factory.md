@@ -53,7 +53,11 @@ const FormComponent = ActionFactory.getInstance().getActionForm(actionType);
 | TRANSFER | TransferAction | TransferAction | TransferActionForm |
 | CUSTOM | CustomAction | CustomAction | CustomActionForm |
 
-### 4. 批量能力
+### 4. 不属于 ActionFactory 的独立操作
+
+`resetSubProcess`（子流程数据重置）与 `reissue`（已完成流程二次发起）不是节点动作，不经过 `ActionFactory`；审批面板根据详情标识 `resetSubProcess` / `reissue` 单独渲染入口，并调用 `FlowApprovalApi` 对应方法。
+
+### 5. 批量能力
 
 | 项 | 说明 |
 |---|---|

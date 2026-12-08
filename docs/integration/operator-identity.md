@@ -57,7 +57,7 @@ HttpClient.defaultHeaders = () => {
 
 ## 4. 列表展示口径（办理人）
 
-待办 / 已办 / 抄送 / 全部流程的列表把原来的「审批人」「身份」两列合并为**一列「办理人」**，单元格内容为「姓名 + 身份」，身份为空时显示「默认身份」。
+待办 / 已办 / 抄送 / 全部流程的列表使用**一列「办理人」**展示，单元格内容为「姓名 + 身份」，身份为空时显示「默认身份」。
 
 取值规则（`apps/app-pc/src/pages/todo.tsx`、`apps/app-mobile/src/pages/todo.tsx`）：
 
@@ -67,7 +67,7 @@ HttpClient.defaultHeaders = () => {
 | 已办 | `handleOperatorName` → 回退 `currentOperatorName` | `handleOperatorIdentity` → 回退 `currentOperatorIdentity` |
 
 - 已办优先取 `handleOperator*`：它记录的是**谁实际办理了这条记录**（通过 / 拒绝 / 退回 / 转办 / 委派），比「待办归属人」准确；
-- 历史数据没有 `handleOperator*`，回退到归属人，展示行为与升级前一致；
+- `handleOperator*` 为空时回退到归属人；
 - **列表本身不按身份过滤**，同一人员的所有身份记录都会出现，因此不做「按身份隐藏」的交互。
 
 ## 5. 锁定身份查看（可选）

@@ -12,7 +12,7 @@ export interface SubProcessConfigModalProps {
      /** 脚本内容 */
     script: string;
     /** 脚本key */
-    scriptKey: string;
+    metaType: string;
     /** 表单字段（用于动态生成变量） */
     variables?: GroovyVariableMapping[];
     /** 取消回调 */
@@ -55,7 +55,7 @@ export const SubProcessConfigModal: React.FC<SubProcessConfigModalProps> = (prop
             onCancel={props.onCancel}
             title="子流程配置"
             content={SubProcessConfigContent}
-            scriptKey={props.scriptKey}
+            metaType={props.metaType}
         />
     );
 }

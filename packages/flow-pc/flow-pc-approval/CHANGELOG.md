@@ -1,5 +1,17 @@
 # @coding-flow/flow-pc-approval
 
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.0
+  - @coding-flow/flow-types@0.4.0
+  - @coding-flow/flow-approval-presenter@0.4.0
+  - @coding-flow/flow-icons@0.4.0
+  - @coding-flow/flow-pc-form@0.4.0
+  - @coding-flow/flow-pc-ui@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
@@ -23,6 +35,7 @@
   - 兼容旧版后端：缺少 `backNodes` 字段时回退到原有按定义顺序截取的逻辑。
 
 - Updated dependencies [0b9b8d6]
+
   - @coding-flow/flow-approval-presenter@0.2.21
   - @coding-flow/flow-types@0.2.21
   - @coding-flow/flow-pc-form@0.2.21

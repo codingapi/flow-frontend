@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { Button, Form, Select, Space } from "antd";
 import { Field, FieldRenderProps } from "@flowgram.ai/fixed-layout-editor";
 import { EditOutlined } from "@ant-design/icons";
@@ -43,7 +44,7 @@ const OperatorLoadScriptContent: React.FC<GroovyScriptLoaderContent> = (props) =
                 onConfirm={(value) => {
                     props.onChange?.(value);
                 }}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
             />
 
         </Space.Compact>
@@ -114,7 +115,8 @@ export const OperatorLoadStrategy: React.FC = () => {
                                     name="OperatorLoadStrategy.script"
                                     render={({ field: { value, onChange } }: FieldRenderProps<any>) => (
                                        <GroovyScriptLoader
-                                            content={OperatorLoadScriptContent}
+                            metaType={FlowScriptMetaType.OPERATOR_LOAD}
+                            content={OperatorLoadScriptContent}
                                             value={value}
                                             onChange={onChange}
                                         />

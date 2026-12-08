@@ -8,7 +8,7 @@ export interface TriggerViewPlugin {
     /** 脚本类型 */
     type: ScriptType;
     /** 脚本key */
-    scriptKey: string;
+    metaType: string;
     /** 当前脚本 */
     script: string;
     /** 变量映射列表 */

@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {EditOutlined} from "@ant-design/icons";
 import {Field, FieldRenderProps} from "@flowgram.ai/fixed-layout-editor";
 import {Button, Form, Space} from "antd";
@@ -31,7 +32,7 @@ const ErrorTriggerConfigContent: React.FC<ErrorTriggerConfigContentProps> = prop
                 onCancel={() => setVisible(false)}
                 onConfirm={script => props.onChange?.(script)}
                 script={value}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
                 nodeOnly={props.nodeOnly}
             />
         </Space.Compact>
@@ -63,6 +64,7 @@ export const ErrorTriggerStrategy: React.FC<ErrorTriggerStrategyProps> = props =
                     name={"ErrorTriggerStrategy.script"}
                     render={({field: {value, onChange}}: FieldRenderProps<string>) => (
                         <GroovyScriptLoader
+                            metaType={FlowScriptMetaType.ERROR_TRIGGER}
                             content={contentProps => (
                                 <ErrorTriggerConfigContent {...contentProps} nodeOnly={props.nodeOnly}/>
                             )}
