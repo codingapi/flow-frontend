@@ -5,7 +5,7 @@ export const VIEW_KEY = 'ActionCustomViewPlugin';
 
 export interface ActionCustomViewPlugin {
     // 脚本key 
-    scriptKey: string;
+    metaType: string;
     // 当前的脚本
     value?: string;
     // 脚本更改回掉

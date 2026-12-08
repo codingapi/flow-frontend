@@ -1,4 +1,5 @@
 import { Field, FieldRenderProps } from "@flowgram.ai/fixed-layout-editor";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { Button, Form, Space } from "antd";
 import React from "react";
 import { GroovyScriptPreview } from "@/script-components/components/groovy-script-preview";
@@ -36,7 +37,7 @@ const ConditionConfigContent: React.FC<GroovyScriptLoaderContent> = (props) => {
                 open={visible}
                 onCancel={() => { setVisible(false); }}
                 onConfirm={(value) => { props.onChange?.(value) }}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
                 script={value}
                 variables={scriptVariables}
             />
@@ -75,6 +76,7 @@ export const ConditionScript = () => {
                     name={"script"}
                     render={({ field: { value, onChange } }: FieldRenderProps<any>) => (
                         <GroovyScriptLoader
+                            metaType={FlowScriptMetaType.CONDITION}
                             content={ConditionConfigContent}
                             value={value}
                             onChange={onChange}

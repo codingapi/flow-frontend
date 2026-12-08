@@ -7,7 +7,7 @@ import { OperatorCreateConfigModal } from "@/script-components/modal/operator-cr
 interface FlowCreateOperatorEditorProps {
     value?: string;
     onChange?: (value: string) => void;
-    scriptKey: string;
+    metaType: string;
 }
 
 
@@ -36,7 +36,7 @@ export const FlowCreateOperatorEditor: React.FC<FlowCreateOperatorEditorProps> =
             <OperatorCreateConfigModal
                 open={visible}
                 script={script}
-                scriptKey={props.scriptKey }
+                metaType={props.metaType}
                 onCancel={() => {
                     setVisible(false);
                 }}

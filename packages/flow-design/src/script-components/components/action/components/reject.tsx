@@ -1,9 +1,9 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {ActionFormProps} from "@/script-components/typings";
 import {Col, Form, Row} from "antd";
 import {ActionRejectView} from "@/plugins/view/action-reject-view";
 import {GroovyScriptLoader, GroovyScriptLoaderContent} from "@/script-components/components/groovy-script-loader";
-import {ActionRejectScriptUtils} from "@/script-components/services/action-reject";
 
 /**
  * 按节点id创建脚本加载器的内容组件。
@@ -23,7 +23,6 @@ const createRejectScriptContent = (nodeId: string): React.FC<GroovyScriptLoaderC
 
 export const RejectActionForm: React.FC<ActionFormProps> = (props) => {
 
-    const script = Form.useWatch("script", props.form) as string | undefined;
     const content = React.useMemo(() => createRejectScriptContent(props.nodeId), [props.nodeId]);
 
     return (
@@ -35,18 +34,10 @@ export const RejectActionForm: React.FC<ActionFormProps> = (props) => {
                     label={"拒绝策略"}
                     help={"配置拒绝时跳转的节点"}
                 >
-                    {ActionRejectScriptUtils.isInlineScript(script) ? (
-                        // 兼容历史数据：脚本字段中保存的是脚本正文，直接按正文回显；
-                        // 保存流程时后端会将其归一化为脚本key
-                        <ActionRejectView
-                            nodeId={props.nodeId}
-                        />
-                    ) : (
-                        // 脚本字段保存脚本key，脚本正文由脚本接口按key加载与保存
-                        <GroovyScriptLoader
-                            content={content}
-                        />
-                    )}
+                    <GroovyScriptLoader
+                        metaType={FlowScriptMetaType.ACTION_REJECT}
+                        content={content}
+                    />
                 </Form.Item>
             </Col>
         </Row>

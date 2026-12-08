@@ -1,4 +1,3 @@
-import { getScript } from '@/api/script';
 import React from 'react';
 import {EventBus} from "@coding-flow/flow-core";
 
@@ -20,6 +19,8 @@ export interface ScriptRef {
 const SCRIPT_UPDATED_EVENT = 'groovy-script-updated';
 
 export interface GroovyScriptLoaderProps {
+    // 脚本槽位类型（每个编辑位置已知，与后端 FlowScriptTypes.metaType 一致）
+    metaType: string;
     // 脚本引用（{key, content}）或历史 key
     value?: string | ScriptRef;
     // 返回脚本引用，由流程定义统一保存；不再按 key 即时保存。
@@ -30,8 +31,8 @@ export interface GroovyScriptLoaderProps {
 
 
 export interface GroovyScriptLoaderContent {
-    // script key（新脚本可能为空）
-    scriptKey: string;
+    // 脚本槽位类型（用于编辑器元数据/预览，不再按 key 查询）
+    metaType: string;
     // script content
     value?: string;
     // script content on change
@@ -66,18 +67,9 @@ export const GroovyScriptLoader: React.FC<GroovyScriptLoaderProps> = (props) => 
     }
 
     React.useEffect(() => {
-        if (refContent !== undefined) {
-            setScript(refContent);
-            return;
-        }
-        if (scriptKey) {
-            getScript(scriptKey).then((res: any) => {
-                setScript(res.data);
-            });
-            return;
-        }
-        setScript('');
-    }, [scriptKey, refContent]);
+        // 0.4 后端保证 REF 带正文；编辑态只使用 ref.content，不再按 key 拉取。
+        setScript(refContent || '');
+    }, [refContent]);
 
     // 订阅脚本内容更新：当同一 scriptKey 的内容在其他实例被编辑时，立即同步最新内容
     React.useEffect(() => {
@@ -103,7 +95,7 @@ export const GroovyScriptLoader: React.FC<GroovyScriptLoaderProps> = (props) => 
 
     return (
         <ScriptContent
-            scriptKey={scriptKey}
+            metaType={props.metaType}
             value={script}
             onChange={handleScriptChange}
         />

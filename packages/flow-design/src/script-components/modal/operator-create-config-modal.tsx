@@ -13,7 +13,7 @@ interface OperatorCreateConfigModalProps {
     /** 脚本内容 */
     script: string;
     /** 脚本key */
-    scriptKey: string;
+    metaType: string;
     /** 取消回调 */
     onCancel: () => void;
     /** 确认回调 */
@@ -59,7 +59,7 @@ export const OperatorCreateConfigModal: React.FC<OperatorCreateConfigModalProps>
             open={props.open}
             onCancel={props.onCancel}
             onConfirm={props.onConfirm}
-            scriptKey={props.scriptKey}
+            metaType={props.metaType}
             script={props.script}
         />
     )

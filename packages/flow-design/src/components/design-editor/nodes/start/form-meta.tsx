@@ -1,4 +1,5 @@
 import {provideJsonSchemaOutputs, syncVariableTitle,} from '@flowgram.ai/form-materials';
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {FormMeta, FormRenderProps, ValidateTrigger,} from '@flowgram.ai/fixed-layout-editor';
 import {FlowNodeJSON} from '../../typings';
 import {useIsSidebar} from '../../hooks';
@@ -14,7 +15,7 @@ import { GroovyScriptLoader } from '@/script-components/components/groovy-script
 
 
 interface ScriptContentProps {
-    scriptKey: string;
+    metaType: string;
     value?: string;
     onChange?: (value: string) => void;
 }
@@ -48,7 +49,8 @@ export const renderForm = (data: FormRenderProps<FlowNodeJSON['data']>) => {
         <NodePanel data={data}>
             <NodeHeader/>
             <GroovyScriptLoader
-                content={ScriptContent}
+                            metaType={FlowScriptMetaType.OPERATOR_MATCH}
+                            content={ScriptContent}
                 value={state.workflow.operatorCreateScript}
             />
         </NodePanel>

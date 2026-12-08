@@ -1,4 +1,5 @@
 import {provideJsonSchemaOutputs, syncVariableTitle,} from '@flowgram.ai/form-materials';
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import {FormMeta, FormRenderProps, ValidateTrigger,} from '@flowgram.ai/fixed-layout-editor';
 
 import {FlowNodeJSON} from '../../typings';
@@ -31,7 +32,7 @@ export const renderForm = (data: FormRenderProps<FlowNodeJSON['data']>) => {
     return (
         <NodePanel data={data}>
             <NodeHeader/>
-            <NodeHint fieldName={"OperatorLoadStrategy.script"} selectTypeFieldName={"OperatorLoadStrategy.selectType"}/>
+            <NodeHint metaType={FlowScriptMetaType.OPERATOR_LOAD} fieldName={"OperatorLoadStrategy.script"} selectTypeFieldName={"OperatorLoadStrategy.selectType"}/>
         </NodePanel>
     );
 };

@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { ActionFormProps, ActionSelectOption } from "@/script-components/typings";
 import { Col, Form, Input, Radio, Row } from "antd";
 import { ActionCustomView } from "@/plugins/view/action-custom-view";
@@ -11,7 +12,7 @@ const ScriptEditorContent: React.FC<GroovyScriptLoaderContent> = (props) => {
     return (
         <>
             <ActionCustomView
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
                 value={props.value}
                 onChange={props.onChange}
             />
@@ -97,6 +98,7 @@ export const CustomActionForm: React.FC<ActionFormProps> = (props) => {
                         ]}
                     >
                         <GroovyScriptLoader
+                            metaType={FlowScriptMetaType.ACTION_CUSTOM}
                             content={ScriptEditorContent}
                         />
 

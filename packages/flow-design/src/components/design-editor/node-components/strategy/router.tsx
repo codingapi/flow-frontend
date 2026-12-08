@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { Button, Form, Space } from "antd";
 import { Field, FieldRenderProps } from "@flowgram.ai/fixed-layout-editor";
 import { GroovyScriptPreview } from "@/script-components/components/groovy-script-preview";
@@ -36,7 +37,7 @@ const RouterConfigContent: React.FC<GroovyScriptLoaderContent> = (props) => {
                 onConfirm={(value) => {
                     props.onChange?.(value);
                 }}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
             />
         </Space.Compact>
     )
@@ -71,6 +72,7 @@ export const RouterStrategy: React.FC = () => {
                     name={"RouterStrategy.script"}
                     render={({ field: { value, onChange } }: FieldRenderProps<any>) => (
                         <GroovyScriptLoader
+                            metaType={FlowScriptMetaType.ROUTER}
                             content={RouterConfigContent}
                             value={value}
                             onChange={onChange}

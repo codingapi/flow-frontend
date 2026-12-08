@@ -81,6 +81,26 @@ export interface FlowScriptRef {
 }
 
 /**
+ * 脚本槽位类型（与后端 FlowScriptTypes.metaType 一一对应）
+ */
+export const FlowScriptMetaType = {
+    ROUTER: 'flow.router-script',
+    NODE_TITLE: 'flow.node-title',
+    CONDITION: 'flow.condition',
+    TRIGGER: 'flow.trigger',
+    SUB_PROCESS: 'flow.sub-process',
+    SUB_PROCESS_RESULT: 'flow.sub-process-result',
+    OPERATOR_LOAD: 'flow.operator-load',
+    OPERATOR_MATCH: 'flow.operator-match',
+    ERROR_TRIGGER: 'flow.error-trigger',
+    ACTION_DISPLAY: 'flow.action-display',
+    ACTION_CUSTOM: 'flow.action-custom',
+    ACTION_REJECT: 'flow.action-reject',
+} as const;
+
+export type FlowScriptMetaType = typeof FlowScriptMetaType[keyof typeof FlowScriptMetaType];
+
+/**
  *  展示样式
  */
 export interface DisplayStyle {

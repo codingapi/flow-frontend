@@ -1,4 +1,5 @@
 import { Button, Col, ColorPicker, Input, Row, Space } from "antd";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import React from "react";
 import { GroovyScriptLoader, GroovyScriptLoaderContent } from "../groovy-script-loader";
 import { AdvancedScriptEditor } from "../advanced-script-editor";
@@ -132,7 +133,7 @@ const ActionScript: React.FC<GroovyScriptLoaderContent> = (props) => {
             <GroovyScriptModal
                 type={ScriptType.ACTION_DISPLAY}
                 variables={[]}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
                 script={props.value || ''}
                 open={visible}
                 onCancel={() => {
@@ -262,12 +263,14 @@ export const ActionStyle: React.FC<ActionStyleProps> = (props) => {
                 </Col>
                 <Col span={24}>
                     <GroovyScriptLoader
-                        content={ActionScript}
+
+                            metaType={FlowScriptMetaType.ACTION_DISPLAY}
+                            content={ActionScript}
                         value={display?.script}
-                        onChange={(scriptKey) => {
+                        onChange={(scriptRef) => {
                             emit({
                                 ...display,
-                                script: scriptKey,
+                                script: scriptRef,
                             });
                         }}
                     />

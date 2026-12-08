@@ -1,4 +1,5 @@
 import React from "react";
+import { FlowScriptMetaType } from "@coding-flow/flow-types";
 import { Button, Form, Space } from "antd";
 import { Field, FieldRenderProps } from "@flowgram.ai/fixed-layout-editor";
 import { GroovyScriptPreview } from "@/script-components/components/groovy-script-preview";
@@ -34,7 +35,7 @@ const TriggerConfigContent: React.FC<GroovyScriptLoaderContent> = (props) => {
                 onCancel={() => { setVisible(false); }}
                 onConfirm={(value) => { props.onChange?.(value) }}
                 script={value}
-                scriptKey={props.scriptKey}
+                metaType={props.metaType}
             />
         </Space.Compact>
     )
@@ -71,6 +72,7 @@ export const TriggerStrategy: React.FC = () => {
                     name={"TriggerStrategy.script"}
                     render={({ field: { value, onChange } }: FieldRenderProps<any>) => (
                         <GroovyScriptLoader
+                            metaType={FlowScriptMetaType.TRIGGER}
                             content={TriggerConfigContent}
                             value={value}
                             onChange={onChange}
