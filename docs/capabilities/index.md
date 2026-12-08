@@ -22,7 +22,7 @@
 | [form-engine/form-engine](./form-engine/form-engine.md) | form-engine | 外部表单引擎，提供表单渲染、表单项注册、表单实例创建等能力 | 前端 | 框架:Form Engine |
 | [react/react](./react/react.md) | react | React UI 框架，提供组件化渲染、Hooks 响应式状态管理、虚拟 DOM 等核心能力 | 前端 | 框架:React |
 | [redux/redux-toolkit](./redux/redux-toolkit.md) | redux | Redux Toolkit 全局状态管理框架，提供 createSlice、configureStore、immer 集成等能力 | 前端 | 框架:Redux Toolkit |
-| [script-engine/script-engine](./script-engine/script-engine.md) | script-engine | 外部脚本引擎，提供 Groovy 脚本转换处理能力 | 前端 | 框架:Script Engine |
+| [script-engine/script-engine](./script-engine/script-engine.md) | script-engine | 外部脚本引擎，提供 Groovy 脚本编辑、编译与转换处理能力 | 前端 | 框架:Script Engine |
 
 ---
 

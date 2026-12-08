@@ -180,6 +180,7 @@ Toast.show(registry.get(FlowMessageKey.APPROVAL_SAVE, actionCtx));
 | `approval.return` | `操作成功` | 退回 |
 | `approval.revoke` | `流程已撤回` | 撤回 |
 | `approval.urge` | `已发送催办提醒.` | 催办 |
+| `approval.reissue` | `已重新发起，新流程已回到发起人待办` | 已完成流程二次发起 |
 | `approval.custom` | `操作成功` | 自定义动作 |
 | `approval.no_selected` | `请先选择审批流程.` | 合并审批未选流程 |
 
@@ -233,7 +234,7 @@ Toast.show(registry.get(FlowMessageKey.APPROVAL_SAVE, actionCtx));
 
 项目中所有消息提示均已通过 FlowMessageRegistry 管理：
 
-- **审批组件（PC/移动）**：`flow-pc-approval/components/action/*.tsx`、`flow-mobile-approval/components/action/*.tsx` 中的 save/pass/reject/delegate/transfer/return/revoke/urge/custom/add-audit 共 10 种动作
+- **审批组件（PC/移动）**：`flow-pc-approval/components/action/*.tsx`、`flow-mobile-approval/components/action/*.tsx` 中的 save/pass/reject/delegate/transfer/return/revoke/urge/custom/add-audit/reduce-audit/reissue 等审批与流程操作
 - **流程设计器**：`flow-design` 中的 header 保存、版本管理、导入、下载、脚本编译、代码视图等
 - **HTTP 拦截器**：`flow-core/src/http.ts` 中 token 过期和权限不足的自动提示
 - **示例 App**：`app-pc` 中登录、用户管理、工作流管理的提示
