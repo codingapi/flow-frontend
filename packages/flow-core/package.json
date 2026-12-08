@@ -1,6 +1,6 @@
 {
   "name": "@coding-flow/flow-core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "flow-engine core lib framework ",
   "type": "module",
   "sideEffects": [

@@ -37,23 +37,23 @@ export const changeState = (id:string) => {
 }
 
 export const create = () => {
-    return httpClient.post('/api/cmd/workflow/create',{});
+    return httpClient.post('/api/cmd/workflow/create?scriptView=REF',{});
 }
 
 export const createNode = (type:string) => {
-    return httpClient.post('/api/cmd/workflow/create-node',{type});
+    return httpClient.post('/api/cmd/workflow/create-node?scriptView=REF',{type});
 }
 
 export const createCustomAction = () => {
-    return httpClient.post('/api/cmd/workflow/create-custom-action',{});
+    return httpClient.post('/api/cmd/workflow/create-custom-action?scriptView=REF',{});
 }
 
 export const save = (body:any) => {
-    return httpClient.post('/api/cmd/workflow/save',body);
+    return httpClient.post('/api/cmd/workflow/save?scriptView=REF',body);
 }
 
 export const load = (id:string) => {
-    return httpClient.get('/api/cmd/workflow/load',{id});
+    return httpClient.get('/api/cmd/workflow/load',{id, scriptView:'REF'});
 }
 
 export const exportWorkflow = (id:string) => {

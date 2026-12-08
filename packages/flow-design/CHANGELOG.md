@@ -1,5 +1,19 @@
 # @coding-flow/flow-design
 
+## 0.4.0
+
+### Minor Changes
+
+- 0.4.0：脚本状态改为 `{key, content}`，设计器请求显式使用 `scriptView=REF`；loader 不再按 key 即时保存，脚本正文随流程定义统一提交；`FlowScriptRef` 类型与后端 0.4.0 REF 契约对齐。
+
+### Patch Changes
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.0
+  - @coding-flow/flow-types@0.4.0
+  - @coding-flow/flow-icons@0.4.0
+  - @coding-flow/flow-pc-ui@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

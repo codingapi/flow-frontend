@@ -1,5 +1,13 @@
 # @coding-flow/flow-pc-form
 
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.0
+  - @coding-flow/flow-types@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
