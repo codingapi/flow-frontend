@@ -72,7 +72,7 @@ const routerManager = new NodeRouterManager(workflowNodes);
 const nodes = routerManager.getNodes();
 
 // 获取可退回节点列表
-const backNodes = routerManager.getBackNodes();
+const backNodes = routerManager.getBackNodes(nodeId);
 ```
 
 展示节点类型（`displayNodeTypes`）为内部状态，外部通过 `getNodes()` / `getBackNodes()` 查询。

@@ -12,7 +12,7 @@ export interface NodeTitleConfigModalProps {
       /** 脚本内容 */
     script: string;
     /** 脚本key */
-    scriptKey: string;
+    metaType: string;
     /** 表单字段（用于动态生成变量） */
     variables?: GroovyVariableMapping[];
     /** 取消回调 */
@@ -58,7 +58,7 @@ export const NodeTitleConfigModal: React.FC<NodeTitleConfigModalProps> = (props)
             onCancel={props.onCancel}
             title="标题配置"
             content={NodeTitleConfigContent}
-            scriptKey={props.scriptKey}
+            metaType={props.metaType}
         />
     );
 };

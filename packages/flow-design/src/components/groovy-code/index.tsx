@@ -8,7 +8,7 @@ interface GroovyCodeEditorProps {
     title?: string;
     value?: string;
     toolbar?:ToolbarItem[];
-    scriptKey?: string;
+    metaType?: string;
     readonly?: boolean;
     onChange?: (value: string) => void;
     onCompile?: (code: string) => void;
@@ -29,8 +29,8 @@ export const GroovyCodeEditor: React.FC<GroovyCodeEditorProps> = (props) => {
     const [metadata, setMetadata] = React.useState<ScriptMetadata>();
 
     React.useEffect(() => {
-        if (props.scriptKey) {
-            getMetadata(props.scriptKey).then(res => {
+        if (props.metaType) {
+            getMetadata(props.metaType).then(res => {
                 setMetadata(res.data);
             }).catch(err => {
                 message.error(
@@ -38,7 +38,7 @@ export const GroovyCodeEditor: React.FC<GroovyCodeEditorProps> = (props) => {
                 );
             });
         }
-    }, [props.scriptKey]);
+    }, [props.metaType]);
 
 
     return (

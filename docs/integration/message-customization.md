@@ -154,6 +154,7 @@ registry.register(FlowMessageKey.DESIGN_SCRIPT_COMPILE_FAILED, (data) =>
 | `approval.return` | `操作成功` | 退回 |
 | `approval.revoke` | `流程已撤回` | 撤回 |
 | `approval.urge` | `已发送催办提醒.` | 催办 |
+| `approval.reissue` | `已重新发起，新流程已回到发起人待办` | 已完成流程二次发起 |
 | `approval.custom` | `操作成功` | 自定义动作 |
 | `approval.no_selected` | `请先选择审批流程.` | 合并审批未选流程 |
 

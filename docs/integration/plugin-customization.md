@@ -301,6 +301,7 @@ export interface FlowApprovalApi {
     revoke(id: any, mockKey: string): Promise<any>;
     urge(id: any, mockKey: string): Promise<any>;
     resetSubProcess(body: Record<string, any>, mockKey: string): Promise<any>;
+    reissue(body: Record<string, any>, mockKey: string): Promise<any>;
 }
 ```
 
@@ -316,6 +317,7 @@ const myApi: FlowApprovalApi = {
     revoke: async (id, mockKey) => { /* ... */ },
     urge: async (id, mockKey) => { /* ... */ },
     resetSubProcess: async (body, mockKey) => { /* 子流程数据重置 */ },
+    reissue: async (body, mockKey) => { /* 已完成流程二次发起 */ },
 };
 
 // 在 React 组件中（不能脱离组件调用）：
@@ -749,7 +751,7 @@ addAdvicePolicyProvider(({ action, flow }) => {
 });
 ```
 
-**生效范围**（0.2.16）：通过、拒绝始终按「未隐藏即展示」渲染意见框；退回、转办、委派在**节点要求必填**或**宿主提供策略**时展示意见框（避免对存量用户凭空多出输入框）；发起节点在意见必填时会弹窗收集，不再直接提交导致服务端报 `advice required`。
+**生效范围**：通过、拒绝始终按「未隐藏即展示」渲染意见框；退回、转办、委派在**节点要求必填**或**宿主提供策略**时展示意见框；发起节点在意见必填时会弹窗收集，避免服务端报 `advice required`。
 
 > 加签（ADD_AUDIT）暂不提供默认意见框：该动作当前不持久化执行人意见，即使采集也会被丢弃，待后续版本评估再行支持（宿主可通过动作 key 自行覆盖视图）。
 
@@ -1120,10 +1122,10 @@ export interface DesignViewPluginAction {
 | `ConditionViewPluginKey` | `'ConditionViewPlugin'` | `{ type, script, variables, onChange, action? }` | `ConditionPluginView` |
 | `RouterViewPluginKey` | `'RouterViewPlugin'` | 同上 | `RouterPluginView` |
 | `SubProcessViewPluginKey` | `'SubProcessViewPlugin'` | 同上 | `SubProcessPluginView` |
-| `TriggerViewPluginKey` | `'TriggerViewPlugin'` | 同上 + **`scriptKey`** | `TriggerPluginView` |
+| `TriggerViewPluginKey` | `'TriggerViewPlugin'` | `{ type, metaType, script, variables, onChange, action? }` | `TriggerPluginView` |
 | `NodeTitleViewPluginKey` | `'NodeTitleViewPlugin'` | `{ type, script, variables, onChange, action? }` | `NodeTitlePluginView` |
 | `ErrorTriggerViewPluginKey` | `'ErrorTriggerViewPlugin'` | 同上 + `nodeOnly?` | `ErrorTriggerPluginView` |
-| `ActionCustomViewPluginKey` | `'ActionCustomViewPlugin'` | `{ scriptKey, value?, onChange?, action? }` | `ActionCustomView` |
+| `ActionCustomViewPluginKey` | `'ActionCustomViewPlugin'` | `{ metaType, value?, onChange?, action? }` | `ActionCustomView` |
 | `ActionRejectViewPluginKey` | `'ActionRejectViewPlugin'` | `{ nodeId, value?, onChange?, action? }` | `ActionRejectView` |
 | `IMPORT_FORM_VIEW_KEY` | `'ImportFormViewPlugin'` | `{ open, onSelect, onCancel }` | 无默认实现（未注册返回 null） |
 
@@ -1137,14 +1139,16 @@ export interface DesignViewPluginAction {
 
 | 常量 | @SCRIPT_TITLE | 用途 |
 |------|---------------|------|
-| `SCRIPT_DEFAULT_OPERATOR_CREATE` | 任意用户 | 发起人范围 |
+| `SCRIPT_DEFAULT_OPERATOR_CREATE` | 任意人员 | 发起人范围 |
 | `SCRIPT_DEFAULT_OPERATOR_LOAD` | 流程创建者 | 操作人配置 |
 | `SCRIPT_INITIATOR_SELECT` | 发起人设定 | 操作人范围 |
 | `SCRIPT_APPROVER_SELECT` | 审批人设定 | 操作人范围 |
 | `SCRIPT_DEFAULT_NODE_TITLE` | 您有一条待办消息 | 节点标题 |
-| `SCRIPT_DEFAULT_ERROR_TRIGGER` | 回退至开始节点 | 异常触发 |
+| `SCRIPT_DEFAULT_ERROR_TRIGGER` | 异常提示 | 异常触发（默认阻断并提示「流程未匹配到审批人」） |
 | `SCRIPT_DEFAULT_CONDITION` / `SCRIPT_DEFAULT_ROUTER` / `SCRIPT_DEFAULT_TRIGGER` / `SCRIPT_DEFAULT_CUSTOM` | 对应默认值 | 条件 / 路由 / 触发 / 自定义动作 |
-| `SCRIPT_DEFAULT_SUB_PROCESS` / `SCRIPT_DEFAULT_SUB_PROCESS_RESULT` | 创建当前流程 / 全部结束后继续 | 子流程 |
+| `SCRIPT_DEFAULT_SUB_PROCESS` / `SCRIPT_DEFAULT_SUB_PROCESS_RESULT` | 创建当前流程 / 全部子流程结束后继续 | 子流程 |
+
+> 默认取人脚本返回 `[request.getCreatedOperatorKey()]`，创建者以发起时的身份参与；需要其他身份时返回 `OperatorKey` 或 `IFlowOperator`。
 
 ### 5.4 设计器动作表单 ActionFactory
 
@@ -1186,14 +1190,14 @@ export interface ActionFormProps {
 
 ```typescript
 export interface GroovyScriptModalProps {
-    open: boolean; type: ScriptType; script: string; scriptKey: string;
+    open: boolean; type: ScriptType; script: string; metaType: string;
     resetScript?: () => string; variables: GroovyVariableMapping[];
     onConfirm: (script: string) => void; onCancel: () => void;
     width?: number | string; title?: string;
     content: React.ComponentType<GroovyScriptContent>;
 }
 export interface GroovyScriptContent {
-    title?: string; type: ScriptType; script: string; scriptKey: string;
+    title?: string; type: ScriptType; script: string; metaType: string;
     variables: GroovyVariableMapping[]; onChange: (script: string) => void;
     action?: React.Ref<DesignViewPluginAction>; resetScript?: () => string; readonly?: boolean;
 }
@@ -1201,17 +1205,26 @@ export interface GroovyScriptContent {
 
 确认流程：`actionRef.current.onValidate(content).then(res => res && onConfirm(content))`——即 `DesignViewPluginAction.onValidate` 在此被消费。
 
-**GroovyScriptLoader** — 脚本按 key 持久化加载器：
+**GroovyScriptLoader** — 脚本引用加载器：
 
 ```typescript
+export interface ScriptRef { key?: string; content?: string; }
+
 export interface GroovyScriptLoaderProps {
-    value?: string;   // scriptKey
+    metaType: string;                 // 脚本槽位，与后端 FlowScriptTypes 的 metaType 一致
+    value?: string | ScriptRef;       // 设计器状态为 {key, content}
+    onChange?: (value: ScriptRef) => void;  // 回传 {key, content}，随流程定义统一保存
+    content: React.ComponentType<GroovyScriptLoaderContent>;
+}
+
+export interface GroovyScriptLoaderContent {
+    metaType: string;
+    value?: string;
     onChange?: (value: string) => void;
-    content: React.ComponentType<GroovyScriptLoaderContent>;  // { scriptKey, value?, onChange? }
 }
 ```
 
-按 `scriptKey` 通过 `getScript(key)`（GET `/api/groovy-script/getScript`）回读，变更时 `save({key, script})`（POST `/api/groovy-script/save`）保存，多实例经 `EventBus` 广播 `'groovy-script-updated'` 同步。配套 API：`compile`（POST `/api/groovy-script/compile`）、`getMetadata`（GET `/api/groovy-script/getMetadata`）。
+编辑器只更新前端状态并回传 `{key, content}`，**不按 key 即时保存、不回读正文**；多实例经 `EventBus` 广播 `groovy-script-updated` 同步。编译走 `POST /api/script/compile`，元数据走 `GET /api/script/metadata/{metaType}`。
 
 **各场景 ConfigModal**（`script-components/modal/`）统一模式：`isCustomScript(script)` 为 true 时用 `AdvancedScriptEditor`，否则用对应 PluginView。已有：`operator-load-config-modal.tsx`、`operator-create-config-modal.tsx`、`condition-config-modal.tsx`、`router-config-modal.tsx`、`trigger-config-modal.tsx`、`node-title-config-modal.tsx`、`error-trigger-config-modal.tsx`、`sub-process-config-modal.tsx`、`sub_process_result_config_modal.tsx`、`action-config-modal.tsx`。
 

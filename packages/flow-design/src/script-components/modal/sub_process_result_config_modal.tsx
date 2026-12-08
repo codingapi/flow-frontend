@@ -10,7 +10,7 @@ import {GroovyVariableMapping, ScriptType} from "@/script-components/typings";
 export interface SubProcessResultConfigModalProps {
     open: boolean;
     script: string;
-    scriptKey: string;
+    metaType: string;
     variables?: GroovyVariableMapping[];
     onCancel: () => void;
     onConfirm: (script: string) => void;
@@ -35,6 +35,6 @@ export const SubProcessResultConfigModal: React.FC<SubProcessResultConfigModalPr
         onCancel={props.onCancel}
         title="结果判定脚本"
         content={SubProcessResultConfigContent}
-        scriptKey={props.scriptKey}
+        metaType={props.metaType}
     />
 );

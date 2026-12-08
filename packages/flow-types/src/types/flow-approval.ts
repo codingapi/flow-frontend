@@ -73,6 +73,34 @@ export interface FlowForm {
 }
 
 /**
+ * 脚本引用：业务对象/设计器状态持 key + content；持久化时只写 key
+ */
+export interface FlowScriptRef {
+    key?: string;
+    content?: string;
+}
+
+/**
+ * 脚本槽位类型（与后端 FlowScriptTypes.metaType 一一对应）
+ */
+export const FlowScriptMetaType = {
+    ROUTER: 'flow.router-script',
+    NODE_TITLE: 'flow.node-title',
+    CONDITION: 'flow.condition',
+    TRIGGER: 'flow.trigger',
+    SUB_PROCESS: 'flow.sub-process',
+    SUB_PROCESS_RESULT: 'flow.sub-process-result',
+    OPERATOR_LOAD: 'flow.operator-load',
+    OPERATOR_MATCH: 'flow.operator-match',
+    ERROR_TRIGGER: 'flow.error-trigger',
+    ACTION_DISPLAY: 'flow.action-display',
+    ACTION_CUSTOM: 'flow.action-custom',
+    ACTION_REJECT: 'flow.action-reject',
+} as const;
+
+export type FlowScriptMetaType = typeof FlowScriptMetaType[keyof typeof FlowScriptMetaType];
+
+/**
  *  展示样式
  */
 export interface DisplayStyle {
@@ -84,8 +112,8 @@ export interface DisplayStyle {
     borderSize?: string;
     // 边框圆角
     borderRadius?: string;
-    // 展示按钮控制脚本
-    script?:string;    
+    // 展示按钮控制脚本（{key, content} 或历史 key）
+    script?: string | FlowScriptRef;
 
 }
 
@@ -115,8 +143,8 @@ export interface FlowAction {
     display: FlowActionDisplay;
     // 是否启用
     enable: boolean;
-    // 自定义脚本key
-    script?: string;
+    // 自定义脚本（{key, content} 或历史 key）
+    script?: string | FlowScriptRef;
     // 最大可选人数，-1 表示不限制，正整数表示可选人员的最大数（转办/委托/加签选人时使用）
     maxOperatorCount?: number;
     // 是否支持合并批量提交，由服务端声明；缺省视为支持（减签等目标按流程实例隔离的动作为 false）

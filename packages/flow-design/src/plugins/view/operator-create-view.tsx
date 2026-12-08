@@ -2,7 +2,7 @@ import React from "react";
 import {OperatorCreateViewPlugin, VIEW_KEY} from "@/plugins/operator-create-view-type";
 import {Button, Form, Select, Space} from "antd";
 import {ViewBindPlugin} from "@coding-flow/flow-core";
-import {SCRIPT_DEFAULT_OPERATOR_CREATE, SCRIPT_DEFAULT_OPERATOR_LOAD} from "@/script-components/default-script";
+import {SCRIPT_DEFAULT_OPERATOR_CREATE} from "@/script-components/default-script";
 import {GroovyScriptConvertorUtil} from "@coding-flow/flow-core";
 import {CodeOutlined, ReloadOutlined} from "@ant-design/icons";
 import {useScriptMetaData} from "@/script-components/hooks/use-script-meta-data";
@@ -59,7 +59,8 @@ export const OperatorCreatePluginView: React.FC<OperatorCreateViewPlugin> = (pro
                     icon={<ReloadOutlined/>}
                     danger={true}
                     onClick={() => {
-                        props.onChange(SCRIPT_DEFAULT_OPERATOR_LOAD);
+                        // 发起人范围槽位必须使用本槽位默认脚本，不能串用 operator-load（issue #333）
+                        props.onChange(SCRIPT_DEFAULT_OPERATOR_CREATE);
                     }}
                 >
                     重置脚本

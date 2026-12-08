@@ -7,6 +7,8 @@ import {GroovyScriptConvertorUtil} from "@coding-flow/flow-core";
 import {CodeOutlined, ReloadOutlined} from "@ant-design/icons";
 import {useScriptMetaData} from "@/script-components/hooks/use-script-meta-data";
 
+// initiator_select / approver_select 是后续版本预留的取人能力，当前版本界面未开放；
+// 保留映射是为了开放时无需改动重置逻辑，请勿当作死代码清理（issue #337）。
 const SCRIPT_MAP: Record<string, string> = {
     'creator': SCRIPT_DEFAULT_OPERATOR_LOAD,
     'initiator_select': SCRIPT_INITIATOR_SELECT,

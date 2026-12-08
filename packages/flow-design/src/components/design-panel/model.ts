@@ -15,7 +15,8 @@ export class DesignPanelApiImpl implements DesignPanelApi {
     }
 
     public async save(body: any) {
-        await workflowSave(body);
+        const result = await workflowSave(body);
+        return result.data as Workflow;
     }
 
 
