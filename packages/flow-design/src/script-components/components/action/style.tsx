@@ -6,7 +6,7 @@ import { ScriptType } from "@/script-components/typings";
 import { GroovyScriptConvertorUtil } from "@coding-script/script-engine";
 import { GroovyScriptModal, GroovyScriptContent } from "../groovy-script-modal";
 import { EditOutlined } from "@ant-design/icons";
-import { DisplayStyle } from "@coding-flow/flow-types";
+import { DisplayStyle, FlowScriptRef } from "@coding-flow/flow-types";
 
 
 /**
@@ -19,8 +19,8 @@ export interface ActionDisplayValue {
     style?: string;
     // 图标
     icon?: string;
-    // 显示条件脚本key
-    script?: string;
+    // 显示条件脚本（{key, content} 或历史 key）
+    script?: string | FlowScriptRef;
     // 兼容历史数据：样式字段曾经直接挂在 display 上
     backgroundColor?: string;
     // 兼容历史数据：样式字段曾经直接挂在 display 上

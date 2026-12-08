@@ -171,11 +171,15 @@ export class Presenter {
             const convertor = new WorkflowConvertor(latest.workflow);
             const apiData = convertor.toApi();
 
-            await this.api.save({
+            const saved = await this.api.save({
                 ...apiData,
                 versionName
             });
-            console.log('save latest:', apiData);
+            if (saved) {
+                // 后端会在保存时回填新脚本 key（key 落在持久化边界），
+                // 用返回的设计器视图更新前端状态，避免下次保存继续携带空 key。
+                this.updateWorkflow(saved);
+            }
         } finally {
             this.setLoading(false);
         }
