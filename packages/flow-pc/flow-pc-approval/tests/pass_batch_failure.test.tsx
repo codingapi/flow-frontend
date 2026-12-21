@@ -149,6 +149,49 @@ describe.sequential('PC 合并审批批量提交失败展示（issue #343）', (
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    test('预检标记需先人工选择分支的记录不弹选人框，列入失败明细且其余记录正常提交', async () => {
+        const content = buildContent();
+        const actionMock = rs.fn(async (request: any) => {
+            if (request.recordId === 1) {
+                return { success: true, data: { responseType: 'MANUAL_NODE_SELECT', options: [] } };
+            }
+            return { success: true, data: null };
+        });
+        const api: FlowApprovalApi = {
+            create: rs.fn(async () => 1),
+            processNodes: rs.fn(async () => []),
+            precheck: rs.fn(async () => [
+                { recordId: 1, manualNodeSelectRequired: true, manualNodeOptions: [], options: [] },
+                { recordId: 2, options: [] },
+            ]),
+            action: actionMock,
+            revoke: rs.fn(async () => ({ success: true })),
+            urge: rs.fn(async () => ({ success: true })),
+        };
+        const onClose = rs.fn();
+
+        render(
+            <Provider store={approvalStore}>
+                <Harness api={api} content={content} recordIds={[1, 2]} onClose={onClose}/>
+            </Provider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
+        await waitFor(() => expect(screen.getByText('审批通过')).toBeTruthy());
+        const okButton = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
+        fireEvent.click(okButton);
+
+        await waitFor(() => expect(screen.getByText('提交失败记录')).toBeTruthy());
+        const failureItems = Array.from(document.querySelectorAll('.ant-modal-body li'));
+        expect(failureItems.some((item) => item.textContent?.includes(
+            '流程一：需先人工选择下级分支，无法合并批量处理，请逐条处理'
+        ))).toBe(true);
+        expect(screen.queryByText('请选择操作人')).toBeNull();
+        expect(actionMock).toHaveBeenCalledTimes(1);
+        expect(actionMock.mock.calls[0][0].recordId).toBe(2);
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     test('分组选人弹框展示标题与差异说明', async () => {
         render(
             <OperatorSelectView

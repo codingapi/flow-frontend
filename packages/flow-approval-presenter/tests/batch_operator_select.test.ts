@@ -402,6 +402,80 @@ describe.sequential('FlowActionPresenter 合并批量预检与一次提交（iss
         ]);
     });
 
+    it('预检标记需先人工选择分支的记录不参与选人分组与提交，其余记录正常处理并列入失败明细', async () => {
+        const action = buildPassAction();
+        const manualNodeOption = {
+            id: 'manual-1',
+            name: '人工节点',
+            type: 'MANUAL',
+            display: true,
+            operators: [],
+            maxOperatorCount: -1,
+        } as NodeOption;
+        const { api, action: actionMock } = buildApi({
+            precheckResults: [
+                { recordId: 1, options: [buildOption()] },
+                {
+                    recordId: 2,
+                    manualNodeSelectRequired: true,
+                    manualNodeOptions: [manualNodeOption],
+                    options: [],
+                },
+                { recordId: 3, options: [] },
+            ],
+            action: async () => ({ success: true, data: null }),
+        });
+        const presenter = buildPresenter(buildMergeState(defaultTodos, action), api);
+        presenter.setSubmitRecordIds([1, 2, 3]);
+
+        const result = await presenter.action('pass-1', { advice: '同意' }) as BatchActionPendingResult;
+
+        // 需人工选分支的记录不进入分组，也不进入可提交记录
+        expect(result.plan.groups).toHaveLength(1);
+        expect(result.plan.groups[0].recordIds).toEqual([1]);
+        expect(result.plan.records.map((record) => record.recordId)).toEqual([1, 3]);
+        expect(result.plan.blockedFailures).toEqual([{
+            recordId: 2,
+            recordTitle: '流程二',
+            reason: '需先人工选择下级分支，无法合并批量处理，请逐条处理',
+        }]);
+
+        const completed = await presenter.submitBatchSelections(result.plan, {
+            [result.plan.groups[0].signature]: { 'node-c': [3] },
+        });
+
+        // 仅提交其余记录，需人工选分支的记录保持待办并列入失败明细
+        expect(actionMock).toHaveBeenCalledTimes(2);
+        expect(actionMock.mock.calls.map((call: any[]) => call[0].recordId)).toEqual([1, 3]);
+        expect(completed.success).toBe(false);
+        expect(completed.failures).toEqual([{
+            recordId: 2,
+            recordTitle: '流程二',
+            reason: '需先人工选择下级分支，无法合并批量处理，请逐条处理',
+        }]);
+    });
+
+    it('全部记录都需先人工选择分支时不弹选人框、不提交任何记录，全部列入失败明细', async () => {
+        const action = buildPassAction();
+        const { api, action: actionMock } = buildApi({
+            precheckResults: [
+                { recordId: 1, manualNodeSelectRequired: true, options: [] },
+                { recordId: 2, manualNodeSelectRequired: true, options: [] },
+            ],
+        });
+        const presenter = buildPresenter(buildMergeState([defaultTodos[0], defaultTodos[1]], action), api);
+        presenter.setSubmitRecordIds([1, 2]);
+
+        const result = await presenter.action('pass-1', { advice: '同意' }) as BatchActionCompletedResult;
+
+        expect(actionMock).not.toHaveBeenCalled();
+        expect(result.batchAction).toBe(true);
+        expect(result.success).toBe(false);
+        expect(result.failures).toHaveLength(2);
+        expect(result.failures.map((failure) => failure.recordId)).toEqual([1, 2]);
+        expect(result.failures.every((failure) => failure.reason === '需先人工选择下级分支，无法合并批量处理，请逐条处理')).toBe(true);
+    });
+
     it('预检失败时不提交任何记录，按勾选记录返回失败明细', async () => {
         const action = buildPassAction();
         const { api, action: actionMock } = buildApi({

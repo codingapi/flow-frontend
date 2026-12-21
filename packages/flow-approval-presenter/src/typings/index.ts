@@ -50,9 +50,13 @@ export type ApprovalState = {
 
 export const initStateData = {}
 
-/** 动作只读预检的单条结果：本次提交需要设定的下游操作人节点 */
+/** 动作只读预检的单条结果：本次提交需要设定的下游操作人节点，或需先人工选择分支 */
 export interface FlowActionPrecheckResult {
     recordId: number;
+    /** 本次提交第一步是否需要先人工选择下级分支（与 MANUAL_NODE_SELECT 响应一致） */
+    manualNodeSelectRequired?: boolean;
+    /** 人工分支选项（仅 manualNodeSelectRequired 为 true 时有值） */
+    manualNodeOptions?: NodeOption[];
     options: NodeOption[];
 }
 
@@ -91,8 +95,11 @@ export interface BatchActionPlan {
     actionId: string;
     /** 审批意见等动作参数（不含操作人选择字段） */
     params?: Record<string, any>;
+    /** 可提交的记录（已剔除预检阻塞、需逐条处理的记录） */
     records: BatchActionRecord[];
     groups: BatchActionSelectionGroup[];
+    /** 预检阶段即确定无法合并处理的记录与原因（如需先人工选择下级分支） */
+    blockedFailures: BatchActionFailure[];
 }
 
 /** 合并批量动作仍需选人时返回的待选人结果 */

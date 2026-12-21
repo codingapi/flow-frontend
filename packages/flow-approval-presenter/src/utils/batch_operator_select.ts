@@ -1,5 +1,8 @@
 import { NodeOption } from "@coding-flow/flow-types";
 
+/** 合并批量遇到需先人工选择下级分支时的明确提示 */
+export const MANUAL_NODE_SELECT_BATCH_REASON = '需先人工选择下级分支，无法合并批量处理，请逐条处理';
+
 /** 选定的参与人（人员 id + 身份） */
 export interface SelectedOperatorKey {
     operatorId: number;

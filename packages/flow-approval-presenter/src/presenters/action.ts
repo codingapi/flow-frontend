@@ -13,6 +13,7 @@ import {
     buildOperatorSelectSignature,
     buildOperatorSelectionParams,
     describeOperatorSelectOptions,
+    MANUAL_NODE_SELECT_BATCH_REASON,
 } from "@/utils/batch_operator_select";
 import { FormActionContext, FlowAction, FlowReissueRequest, FlowSubProcessResetRequest } from "@coding-flow/flow-types";
 import {
@@ -465,8 +466,21 @@ export class FlowActionPresenter {
         }
 
         const groupsBySignature = new Map<string, BatchActionSelectionGroup>();
+        const blockedFailures: BatchActionFailure[] = [];
+        const submittableRecords: BatchActionRecord[] = [];
         for (const record of records) {
-            const options = resultByRecordId.get(record.recordId)?.options ?? [];
+            const result = resultByRecordId.get(record.recordId);
+            if (result?.manualNodeSelectRequired) {
+                // 需先人工选择下级分支的记录无法批量统一处理：不弹选人框、不提交，列入失败明细
+                blockedFailures.push({
+                    recordId: record.recordId,
+                    recordTitle: record.recordTitle,
+                    reason: MANUAL_NODE_SELECT_BATCH_REASON,
+                });
+                continue;
+            }
+            submittableRecords.push(record);
+            const options = result?.options ?? [];
             const signature = buildOperatorSelectSignature(options);
             if (!signature) {
                 continue;
@@ -502,8 +516,9 @@ export class FlowActionPresenter {
         return {
             actionId,
             params: this.stripOperatorSelectionParams(params),
-            records,
+            records: submittableRecords,
             groups,
+            blockedFailures,
         };
     }
 
@@ -533,7 +548,7 @@ export class FlowActionPresenter {
                 return '仍需选择审批人，请重新提交并选择';
             }
             if (data.responseType === 'MANUAL_NODE_SELECT') {
-                return '仍需选择下级节点分支';
+                return MANUAL_NODE_SELECT_BATCH_REASON;
             }
             if (Array.isArray(data.options) && data.options.length > 0) {
                 return '提交后仍返回待选择项，请重新提交';
@@ -551,6 +566,7 @@ export class FlowActionPresenter {
         records: BatchActionRecord[],
         groupSelections: Record<string, Record<string, number[]>>,
         groups: BatchActionSelectionGroup[],
+        initialFailures: BatchActionFailure[] = [],
     ): Promise<BatchActionCompletedResult> {
         const baseParams = this.stripOperatorSelectionParams(params) ?? {};
         const groupByRecordId = new Map<number, BatchActionSelectionGroup>();
@@ -560,7 +576,7 @@ export class FlowActionPresenter {
             }
         }
 
-        const failures: BatchActionFailure[] = [];
+        const failures: BatchActionFailure[] = [...initialFailures];
         for (const record of records) {
             const group = groupByRecordId.get(record.recordId);
             const selectionParams = group
@@ -619,6 +635,7 @@ export class FlowActionPresenter {
                 plan.records,
                 groupSelections,
                 plan.groups,
+                plan.blockedFailures ?? [],
             );
         } finally {
             this.setLoading(false);
@@ -789,7 +806,8 @@ export class FlowActionPresenter {
                             plan,
                         } as BatchActionPendingResult;
                     }
-                    return await this.submitBatchRecords(actionId, params, records, {}, plan.groups);
+                    return await this.submitBatchRecords(
+                        actionId, params, plan.records, {}, plan.groups, plan.blockedFailures);
                 }
                 return await this.submitBatchRecords(actionId, params, records, {}, []);
             } else {
