@@ -1,0 +1,47 @@
+.content {
+  margin-top: 10px;
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.optionList {
+  width: 100%;
+
+  :global(.ant-space-item) {
+    max-width: 100%;
+  }
+}
+
+.optionButton {
+  max-width: 100%;
+  height: auto;
+  padding-block: 4px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.error {
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: #fff2f0;
+  border: 1px solid #ffccc7;
+  color: #cf1322;
+  word-break: break-word;
+}
+
+.empty {
+  padding: 16px 0;
+  color: rgba(0, 0, 0, 0.45);
+}
