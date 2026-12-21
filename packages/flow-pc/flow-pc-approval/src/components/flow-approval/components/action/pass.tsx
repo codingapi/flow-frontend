@@ -1,7 +1,14 @@
 import React from "react";
 import { FlowActionProps } from "./type";
 import { Form, message } from "antd";
-import { ApprovalViewPluginAction, DialogContent, useApprovalContext } from "@coding-flow/flow-approval-presenter";
+import {
+    ApprovalViewPluginAction,
+    BatchActionCompletedResult,
+    BatchActionFailure,
+    BatchActionPlan,
+    DialogContent,
+    useApprovalContext,
+} from "@coding-flow/flow-approval-presenter";
 import { SignKeyView } from "@/plugins/view/sign-key-view";
 import { CustomStyleButton } from "@/components/flow-approval/components/custom-style-button";
 import { NodeOption } from "@coding-flow/flow-types";
@@ -36,6 +43,13 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
 
     const [responseType, setResponseType] = React.useState<string | null>(null);
 
+    /** 合并批量审批预检后的选人计划（存在时逐组弹出选人框） */
+    const [batchPlan, setBatchPlan] = React.useState<BatchActionPlan | undefined>(undefined);
+    const [batchGroupIndex, setBatchGroupIndex] = React.useState(0);
+    const [batchSelections, setBatchSelections] = React.useState<Record<string, Record<string, number[]>>>({});
+    /** 合并批量提交失败记录与原因（空数组表示无失败） */
+    const [batchFailures, setBatchFailures] = React.useState<BatchActionFailure[]>([]);
+
     const isStartNode = state.flow?.nodeType === 'START';
 
     const actionLoading = state.actionLoading ?? false;
@@ -67,8 +81,82 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
         }
     }, [modalVisible, advice.policy]);
 
+    const finishSuccess = () => {
+        setBatchFailures([]);
+        message.success(
+            FlowMessageRegistry.getInstance().get(
+                FlowMessageKey.APPROVAL_PASS,
+                actionPresenter.buildActionContext(action.id)
+            )
+        );
+        setModalVisible(false);
+        context.close();
+    }
+
+    const handleBatchCompleted = (res: BatchActionCompletedResult) => {
+        const failures = res.failures ?? [];
+        if (res.success && failures.length === 0) {
+            finishSuccess();
+            return;
+        }
+        setBatchFailures(failures);
+        if (failures.length === 0) {
+            message.error('提交失败');
+        } else if (failures.length === 1) {
+            const failure = failures[0];
+            message.error(`${failure.recordTitle || `流程记录 ${failure.recordId}`}：${failure.reason}`);
+        } else {
+            message.error(`共 ${failures.length} 条流程提交失败，请查看失败记录与原因`);
+        }
+    }
+
+    const handleBatchGroupChange = (value: Record<string, number[]>) => {
+        if (!batchPlan) {
+            return;
+        }
+        const group = batchPlan.groups[batchGroupIndex];
+        if (!group) {
+            return;
+        }
+        // 取消选人：终止本次批量提交，不提交任何记录
+        if (!value || Object.keys(value).length === 0) {
+            setBatchPlan(undefined);
+            setBatchGroupIndex(0);
+            setBatchSelections({});
+            return;
+        }
+        const nextSelections = {
+            ...batchSelections,
+            [group.signature]: value,
+        };
+        setBatchSelections(nextSelections);
+        const nextIndex = batchGroupIndex + 1;
+        if (nextIndex < batchPlan.groups.length) {
+            setBatchGroupIndex(nextIndex);
+            return;
+        }
+        const plan = batchPlan;
+        setBatchPlan(undefined);
+        setBatchGroupIndex(0);
+        setBatchSelections({});
+        actionPresenter.submitBatchSelections(plan, nextSelections).then((res) => {
+            handleBatchCompleted(res);
+        });
+    }
+
     const handleSubmit = (params?: any) => {
         actionPresenter.action(action.id, advice.withDefaultAdvice(params)).then((res) => {
+            if (res?.batchAction) {
+                if (res.pendingBatchSelection && res.plan) {
+                    setBatchPlan(res.plan);
+                    setBatchGroupIndex(0);
+                    setBatchSelections({});
+                    setBatchFailures([]);
+                    return;
+                }
+                handleBatchCompleted(res as BatchActionCompletedResult);
+                return;
+            }
             if (res.success) {
                 const resOptions = res.data?.options || [];
                 if (resOptions.length > 0) {
@@ -77,14 +165,7 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                     setOptions(resOptions);
                     setResponseType(resType);
                 } else {
-                    message.success(
-                        FlowMessageRegistry.getInstance().get(
-                            FlowMessageKey.APPROVAL_PASS,
-                            actionPresenter.buildActionContext(action.id)
-                        )
-                    );
-                    setModalVisible(false);
-                    context.close();
+                    finishSuccess();
                 }
             }
         });
@@ -265,6 +346,34 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                     }}
                 />
             )}
+
+            {batchPlan && batchPlan.groups[batchGroupIndex] && (
+                <OperatorSelectView
+                    key={`${batchPlan.groups[batchGroupIndex].signature}-${batchGroupIndex}`}
+                    options={batchPlan.groups[batchGroupIndex].options}
+                    title={batchPlan.groups[batchGroupIndex].title}
+                    description={batchPlan.groups[batchGroupIndex].description}
+                    onChange={handleBatchGroupChange}
+                />
+            )}
+
+            <ResizableModal
+                title="提交失败记录"
+                open={batchFailures.length > 0}
+                footer={null}
+                onCancel={() => setBatchFailures([])}
+            >
+                <div>
+                    <p>以下流程记录未提交成功，已保持待办：</p>
+                    <ul>
+                        {batchFailures.map((failure) => (
+                            <li key={failure.recordId}>
+                                {failure.recordTitle || `流程记录 ${failure.recordId}`}：{failure.reason}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </ResizableModal>
         </>
     )
 }

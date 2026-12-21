@@ -1,4 +1,20 @@
-import { ApprovalState, FlowApprovalApi } from "@/typings";
+import {
+    ApprovalState,
+    BatchActionCompletedResult,
+    BatchActionFailure,
+    BatchActionPendingResult,
+    BatchActionPlan,
+    BatchActionRecord,
+    BatchActionSelectionGroup,
+    FlowActionPrecheckResult,
+    FlowApprovalApi,
+} from "@/typings";
+import {
+    buildOperatorSelectSignature,
+    buildOperatorSelectionParams,
+    describeOperatorSelectOptions,
+    MANUAL_NODE_SELECT_BATCH_REASON,
+} from "@/utils/batch_operator_select";
 import { FormActionContext, FlowAction, FlowReissueRequest, FlowSubProcessResetRequest } from "@coding-flow/flow-types";
 import {
     ActionInterceptor,
@@ -379,6 +395,253 @@ export class FlowActionPresenter {
         }
     }
 
+    /**
+     * 合并批量提交：整理每条勾选记录的表单与标题。
+     */
+    private buildBatchRecords(recordIds: number[]): BatchActionRecord[] {
+        const todos = this.state.flow?.todos || [];
+        return recordIds.map((recordId) => {
+            const todo = todos.find((item) => item.recordId === recordId);
+            const rawFormData = this.getFormDataByRecordId(recordId);
+            let formData: Record<string, any> = {};
+            if (rawFormData) {
+                const { recordId: _ignored, ...rest } = rawFormData;
+                formData = rest;
+            }
+            return {
+                recordId,
+                recordTitle: todo?.title || todo?.workTitle || `流程记录 ${recordId}`,
+                formData,
+            };
+        });
+    }
+
+    /**
+     * 预检请求与批量提交共用：去除操作人选择字段，避免把上一次选择带入预检或污染其他分组。
+     */
+    private stripOperatorSelectionParams(params?: Record<string, any>): Record<string, any> | undefined {
+        if (!params) {
+            return undefined;
+        }
+        const { operatorSelectMap: _map, operatorSelectOperators: _operators, ...rest } = params;
+        return rest;
+    }
+
+    private async precheckBatchRecords(
+        actionId: string,
+        params: Record<string, any> | undefined,
+        records: BatchActionRecord[],
+    ): Promise<FlowActionPrecheckResult[]> {
+        if (!this.api.precheck) {
+            return [];
+        }
+        const baseParams = this.stripOperatorSelectionParams(params);
+        const body = {
+            records: records.map((record) => ({
+                recordId: record.recordId,
+                formData: record.formData,
+                advice: {
+                    actionId,
+                    ...(baseParams ?? {}),
+                },
+            })),
+        };
+        return await this.api.precheck(body, this.mockKey);
+    }
+
+    /**
+     * 按选人需求签名分组：空签名记录不进入分组（直接提交），同签共享一个分组。
+     */
+    private buildBatchPlan(
+        actionId: string,
+        params: Record<string, any> | undefined,
+        records: BatchActionRecord[],
+        precheckResults: FlowActionPrecheckResult[],
+    ): BatchActionPlan {
+        const resultByRecordId = new Map<number, FlowActionPrecheckResult>();
+        for (const result of precheckResults || []) {
+            if (result) {
+                resultByRecordId.set(result.recordId, result);
+            }
+        }
+
+        const groupsBySignature = new Map<string, BatchActionSelectionGroup>();
+        const blockedFailures: BatchActionFailure[] = [];
+        const submittableRecords: BatchActionRecord[] = [];
+        for (const record of records) {
+            const result = resultByRecordId.get(record.recordId);
+            if (result?.manualNodeSelectRequired) {
+                // 需先人工选择下级分支的记录无法批量统一处理：不弹选人框、不提交，列入失败明细
+                blockedFailures.push({
+                    recordId: record.recordId,
+                    recordTitle: record.recordTitle,
+                    reason: MANUAL_NODE_SELECT_BATCH_REASON,
+                });
+                continue;
+            }
+            submittableRecords.push(record);
+            const options = result?.options ?? [];
+            const signature = buildOperatorSelectSignature(options);
+            if (!signature) {
+                continue;
+            }
+            let group = groupsBySignature.get(signature);
+            if (!group) {
+                group = {
+                    signature,
+                    recordIds: [],
+                    recordTitles: [],
+                    options,
+                    title: '',
+                    description: '',
+                };
+                groupsBySignature.set(signature, group);
+            }
+            group.recordIds.push(record.recordId);
+            group.recordTitles.push(record.recordTitle ?? `流程记录 ${record.recordId}`);
+        }
+
+        const groups = Array.from(groupsBySignature.values());
+        groups.forEach((group, index) => {
+            const appliedRecords = group.recordTitles.join('、');
+            const detail = describeOperatorSelectOptions(group.options);
+            group.title = groups.length > 1
+                ? `请选择操作人（第 ${index + 1}/${groups.length} 组，共 ${group.recordIds.length} 条流程记录）`
+                : `请选择操作人（共 ${group.recordIds.length} 条流程记录）`;
+            group.description = groups.length > 1
+                ? `本组选人需求与其余 ${groups.length - 1} 组不同（节点、候选范围或人数上限不同），仅作用于：${appliedRecords}。${detail}`
+                : `适用于：${appliedRecords}。${detail}`;
+        });
+
+        return {
+            actionId,
+            params: this.stripOperatorSelectionParams(params),
+            records: submittableRecords,
+            groups,
+            blockedFailures,
+        };
+    }
+
+    private resolveErrorMessage(error: unknown): string {
+        if (error instanceof Error && error.message) {
+            return error.message;
+        }
+        if (typeof error === 'string' && error) {
+            return error;
+        }
+        return '提交失败';
+    }
+
+    /**
+     * 判断单条提交响应是否失败；提交阶段仍返回 OPERATOR_SELECT 等待选人响应时不得视为成功。
+     */
+    private resolveActionFailureReason(response: any): string | undefined {
+        if (!response) {
+            return '提交失败';
+        }
+        if (response.success === false) {
+            return response.errMessage || '提交失败';
+        }
+        const data = response.data;
+        if (data) {
+            if (data.responseType === 'OPERATOR_SELECT') {
+                return '仍需选择审批人，请重新提交并选择';
+            }
+            if (data.responseType === 'MANUAL_NODE_SELECT') {
+                return MANUAL_NODE_SELECT_BATCH_REASON;
+            }
+            if (Array.isArray(data.options) && data.options.length > 0) {
+                return '提交后仍返回待选择项，请重新提交';
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * 尽力逐条提交全部勾选记录，返回失败明细；仅全部成功时 success 为 true。
+     */
+    private async submitBatchRecords(
+        actionId: string,
+        params: Record<string, any> | undefined,
+        records: BatchActionRecord[],
+        groupSelections: Record<string, Record<string, number[]>>,
+        groups: BatchActionSelectionGroup[],
+        initialFailures: BatchActionFailure[] = [],
+    ): Promise<BatchActionCompletedResult> {
+        const baseParams = this.stripOperatorSelectionParams(params) ?? {};
+        const groupByRecordId = new Map<number, BatchActionSelectionGroup>();
+        for (const group of groups) {
+            for (const recordId of group.recordIds) {
+                groupByRecordId.set(recordId, group);
+            }
+        }
+
+        const failures: BatchActionFailure[] = [...initialFailures];
+        for (const record of records) {
+            const group = groupByRecordId.get(record.recordId);
+            const selectionParams = group
+                ? buildOperatorSelectionParams(group.options, groupSelections[group.signature])
+                : {};
+            const request = {
+                formData: record.formData,
+                recordId: record.recordId,
+                advice: {
+                    actionId,
+                    ...baseParams,
+                    ...selectionParams,
+                },
+            };
+            try {
+                const response = await this.api.action(request, this.mockKey);
+                const reason = this.resolveActionFailureReason(response);
+                if (reason) {
+                    failures.push({
+                        recordId: record.recordId,
+                        recordTitle: record.recordTitle,
+                        reason,
+                    });
+                }
+            } catch (error) {
+                failures.push({
+                    recordId: record.recordId,
+                    recordTitle: record.recordTitle,
+                    reason: this.resolveErrorMessage(error),
+                });
+            }
+        }
+        this.clearSubmitRecordIds();
+        return {
+            batchAction: true,
+            success: failures.length === 0,
+            failures,
+        };
+    }
+
+    /**
+     * 合并批量选人完成后一次提交全部勾选记录。
+     *
+     * @param plan 预检返回的选人计划
+     * @param groupSelections 以选人需求签名为 key 的分组选人结果
+     */
+    public async submitBatchSelections(
+        plan: BatchActionPlan,
+        groupSelections: Record<string, Record<string, number[]>>,
+    ): Promise<BatchActionCompletedResult> {
+        this.setLoading(true);
+        try {
+            return await this.submitBatchRecords(
+                plan.actionId,
+                plan.params,
+                plan.records,
+                groupSelections,
+                plan.groups,
+                plan.blockedFailures ?? [],
+            );
+        } finally {
+            this.setLoading(false);
+        }
+    }
+
     private async executeAction(actionId: string, params?: any, fixedRecordId?: number) {
         let formData;
         if (this.isPassAction(actionId)) {
@@ -516,17 +779,37 @@ export class FlowActionPresenter {
                 return await this.executeAction(actionId, params, this.state.flow?.recordId);
             }
             if (mergeable && submitRecordIds.length > 0) {
-                const submitRecordIds = this.submitRecordIds;
-                for (const recordId of submitRecordIds) {
-                    const formData = this.getFormDataByRecordId(recordId);
-                    await this.submitAction(actionId, formData, params);
+                const recordIds = [...submitRecordIds];
+                const records = this.buildBatchRecords(recordIds);
+                if (this.api.precheck) {
+                    let precheckResults: FlowActionPrecheckResult[];
+                    try {
+                        precheckResults = await this.precheckBatchRecords(actionId, params, records);
+                    } catch (error) {
+                        const reason = this.resolveErrorMessage(error);
+                        return {
+                            batchAction: true,
+                            success: false,
+                            failures: records.map((record) => ({
+                                recordId: record.recordId,
+                                recordTitle: record.recordTitle,
+                                reason,
+                            })),
+                        } as BatchActionCompletedResult;
+                    }
+                    const plan = this.buildBatchPlan(actionId, params, records, precheckResults);
+                    if (plan.groups.length > 0) {
+                        return {
+                            batchAction: true,
+                            success: false,
+                            pendingBatchSelection: true,
+                            plan,
+                        } as BatchActionPendingResult;
+                    }
+                    return await this.submitBatchRecords(
+                        actionId, params, plan.records, {}, plan.groups, plan.blockedFailures);
                 }
-                this.clearSubmitRecordIds();
-                return new Promise((resolve) => {
-                    resolve({
-                        success: true,
-                    });
-                })
+                return await this.submitBatchRecords(actionId, params, records, {}, []);
             } else {
                 return await this.executeAction(actionId, params);
             }
