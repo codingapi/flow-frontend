@@ -1,10 +1,11 @@
 import React from "react";
-import {normalizeOperatorIds, buildOperatorInitialValues, isSingleOperatorMode} from "@coding-flow/flow-approval-presenter";
+import {normalizeOperatorIds, buildOperatorInitialValues} from "@coding-flow/flow-approval-presenter";
 import {OperatorSelectViewPlugin, OperatorSelectViewPluginKey} from "@coding-flow/flow-approval-presenter";
 import {ViewBindPlugin} from "@coding-flow/flow-core";
-import {Form, Input, Selector} from "antd-mobile";
+import {Form} from "antd-mobile";
 import {PopupModal} from "@coding-flow/flow-mobile-ui";
 import {NodeOption} from "@coding-flow/flow-types";
+import {OperatorSelectField} from "@/components/flow-approval/components/operator_select_field";
 
 /**
  * 有可选范围时默认全选；存在数量限制时截断到 maxOperatorCount。
@@ -16,51 +17,6 @@ const buildMobileInitialValues = (options: NodeOption[]): Record<string, string[
         acc[key] = Array.isArray(val) ? val.map(String) : [String(val)];
         return acc;
     }, {});
-};
-
-/**
- * 根据可选范围与 maxOperatorCount 适配选人组件：
- * - 无可选范围：文本输入，配合数量校验规则
- * - 最大可选人数为 1：单选（Selector multiple=false）
- * - 其他：多选（Selector），maxOperatorCount 限制最大数量
- */
-const renderOperatorSelector = (option: NodeOption) => {
-    const operators = option.operators ?? [];
-    const maxCount = option.maxOperatorCount ?? -1;
-    const isSingle = isSingleOperatorMode(option.maxOperatorCount);
-
-    if (operators.length === 0) {
-        return <Input placeholder={"请输入操作人ID，多个用逗号分隔"}/>;
-    }
-
-    const options = operators.map(o => ({label: `${o.name}(${o.userId})`, value: String(o.userId)}));
-
-    return (
-        <Selector
-            multiple={!isSingle}
-            options={options}
-        />
-    );
-};
-
-/**
- * 数量校验：仅对无可选范围（文本输入）的场景生效，
- * 有可选范围时通过 getValueFromEvent 截断到 maxOperatorCount
- */
-const buildCountRule = (option: NodeOption) => {
-    const maxCount = option.maxOperatorCount ?? -1;
-    if (maxCount < 0 || (option.operators && option.operators.length > 0)) {
-        return undefined;
-    }
-    return {
-        validator: (_: any, value: any) => {
-            const ids = normalizeOperatorIds(value);
-            if (ids.length > maxCount) {
-                return Promise.reject(new Error(`最多可选 ${maxCount} 人`));
-            }
-            return Promise.resolve();
-        }
-    };
 };
 
 export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) => {
@@ -91,6 +47,7 @@ export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) =>
 
     return (
         <PopupModal
+            title={props.title ?? "请选择操作人"}
             open={visible}
             onClose={() => {
                 setVisible(false);
@@ -100,46 +57,22 @@ export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) =>
                 form.submit();
             }}
         >
+            {props.description && (
+                <div>{props.description}</div>
+            )}
             <Form
                 form={form}
                 layout="vertical"
                 onFinish={handleFinish}
                 initialValues={buildMobileInitialValues(props.options)}
             >
-                {props.options.map(option => {
-                    const operators = option.operators ?? [];
-                    const maxCount = option.maxOperatorCount ?? -1;
-                    const rangeHint = operators.length > 0
-                        ? `可选：${operators.map(o => `${o.name}(${o.userId})`).join('、')}`
-                        : undefined;
-                    const countHint = maxCount >= 0
-                        ? (maxCount === 1 ? '（单选）' : `（最多可选 ${maxCount} 人）`)
-                        : undefined;
-                    const extra = [rangeHint, countHint].filter(Boolean).join('，');
-                    const countRule = buildCountRule(option);
-                    const isRangeMode = operators.length > 0;
-                    return (
-                        <Form.Item
-                            key={option.id}
-                            name={option.id}
-                            label={`${option.name} - 操作人`}
-                            extra={extra || undefined}
-                            rules={[
-                                {
-                                    required: true,
-                                    message: `请为 ${option.name} 指定操作人`
-                                },
-                                ...(countRule ? [countRule] : [])
-                            ]}
-                            getValueFromEvent={isRangeMode && maxCount > 1
-                                // 有可选范围且限制数量时，超选截断保证与后端校验一致
-                                ? (value: string[]) => value.slice(0, maxCount)
-                                : undefined}
-                        >
-                            {renderOperatorSelector(option)}
-                        </Form.Item>
-                    );
-                })}
+                {props.options.map(option => (
+                    <OperatorSelectField
+                        key={option.id}
+                        option={option}
+                        name={option.id}
+                    />
+                ))}
             </Form>
         </PopupModal>
     )

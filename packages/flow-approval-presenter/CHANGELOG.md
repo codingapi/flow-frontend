@@ -1,5 +1,21 @@
 # @coding-flow/flow-approval-presenter
 
+## 0.4.1
+
+### Patch Changes
+
+- 合并审批支持批量预检分组与一次提交（#343）
+
+  - 新增只读预检 `FlowApprovalApi.precheck`（可选方法，兼容未实现预检的旧宿主）。
+  - 按选人需求签名（节点 / 候选范围 / 人数上限）分组合并审批动作：同签共享选人，异签分组选人并注明差异。
+  - 一次性提交批量动作并逐条收集失败明细；修复合并分支丢弃响应导致误报成功的问题。
+  - 人工节点未选分支的记录不参与批量选人，并提示逐条处理。
+  - `OperatorSelectViewPlugin` 支持 `title` / `description`。
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.1
+  - @coding-flow/flow-types@0.4.1
+
 ## 0.4.0
 
 ### Patch Changes

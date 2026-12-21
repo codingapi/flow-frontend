@@ -20,6 +20,11 @@ export const action = (body:any,mockKey?:string) => {
     return httpClient.post('/api/cmd/record/action?mockKey='+key,body);
 }
 
+export const precheck = (body:any,mockKey?:string) => {
+    const key = mockKey?mockKey:'';
+    return httpClient.post('/api/cmd/record/precheck?mockKey='+key,body);
+}
+
 export const revoke = (id:any,mockKey?:string) => {
     const key = mockKey?mockKey:'';
     return httpClient.post('/api/cmd/record/revoke?mockKey='+key,{id});

@@ -1,16 +1,31 @@
 import React from "react";
 import { FlowActionProps } from "./type";
-import { Form, message } from "antd";
-import { ApprovalViewPluginAction, DialogContent, useApprovalContext } from "@coding-flow/flow-approval-presenter";
+import { Alert, Form, message, Space, Typography } from "antd";
+import {
+    ApprovalConfirmationPlan,
+    ApprovalPlanSubmitResult,
+    ApprovalViewPluginAction,
+    BatchActionCompletedResult,
+    BatchActionFailure,
+    BatchActionPlan,
+    DialogContent,
+    APPROVAL_PLAN_MANUAL_FIELD,
+    buildOperatorFieldName,
+    buildPlanInitialValues,
+    formatActionError,
+    useApprovalContext,
+} from "@coding-flow/flow-approval-presenter";
 import { SignKeyView } from "@/plugins/view/sign-key-view";
 import { CustomStyleButton } from "@/components/flow-approval/components/custom-style-button";
-import { NodeOption } from "@coding-flow/flow-types";
 import { OperatorSelectView } from "@/plugins/view/operator-select-view";
 import { ManualView } from "@/plugins/view/manual-view";
 import { APPROVAL_ACTION_PASS_KEY } from "@/components/flow-approval";
 import { AdviceField, useAdvicePolicy } from "@/components/flow-approval/components/advice-field";
 import { ViewBindPlugin, FlowMessageKey, FlowMessageRegistry, EventBus } from "@coding-flow/flow-core";
+import { NodeOption } from "@coding-flow/flow-types";
 import { ResizableModal } from "@/components/flow-approval/components/resizable-modal";
+import { OperatorSelectField } from "@/components/flow-approval/components/operator_select_field";
+import { ManualSelectField } from "@/components/flow-approval/components/manual_select_field";
 
 /**
  * 通过
@@ -30,11 +45,24 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
     /** 审批意见策略（节点策略 + 宿主策略合并结果），通过动作保持「未隐藏即展示」 */
     const advice = useAdvicePolicy(action.id, true);
 
+    /** 预检驱动的统一确认计划（单条 / 合并批量共用同一个弹框） */
+    const [confirmationPlan, setConfirmationPlan] = React.useState<ApprovalConfirmationPlan | null>(null);
+    const [manualRefreshing, setManualRefreshing] = React.useState(false);
+    const [manualRefreshError, setManualRefreshError] = React.useState<string | null>(null);
+    const manualRequestIdRef = React.useRef(0);
+
     const [options, setOptions] = React.useState<NodeOption[]>([]);
 
     const [request, setRequest] = React.useState<any>({});
 
     const [responseType, setResponseType] = React.useState<string | null>(null);
+
+    /** 兜底路径（旧后端/自定义纯确认框）合并批量待选人计划 */
+    const [batchPlan, setBatchPlan] = React.useState<BatchActionPlan | undefined>(undefined);
+    const [batchGroupIndex, setBatchGroupIndex] = React.useState(0);
+    const [batchSelections, setBatchSelections] = React.useState<Record<string, Record<string, number[]>>>({});
+    /** 提交失败记录与原因（空数组表示无失败） */
+    const [batchFailures, setBatchFailures] = React.useState<BatchActionFailure[]>([]);
 
     const isStartNode = state.flow?.nodeType === 'START';
 
@@ -45,10 +73,21 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
     const [form] = Form.useForm();
 
     /** 打开弹框：先解析自定义弹框内容（标题/中间内容）与意见策略，再渲染，避免意见框闪烁 */
-    const openModal = () => {
+    const openModal = (plan: ApprovalConfirmationPlan | null) => {
         form.resetFields();
         setDialogContent(null);
         advice.resetPolicy();
+        setConfirmationPlan(plan);
+        setManualRefreshing(false);
+        setManualRefreshError(null);
+        manualRequestIdRef.current += 1;
+        setOptions([]);
+        setResponseType(null);
+        setRequest({});
+        setBatchPlan(undefined);
+        setBatchGroupIndex(0);
+        setBatchSelections({});
+        setBatchFailures([]);
         Promise.all([
             actionPresenter.resolveDialogContent(action.id),
             advice.resolvePolicy(),
@@ -60,33 +99,196 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
         });
     }
 
-    /** 预填策略默认意见：仅在意见框为空时写入，避免覆盖用户已输入内容 */
+    /** 预填策略默认意见 + 确认计划字段默认值（选人默认全选、人工分支默认值） */
     React.useEffect(() => {
-        if (modalVisible) {
-            advice.applyDefaultAdvice(form);
+        if (!modalVisible) {
+            return;
         }
-    }, [modalVisible, advice.policy]);
+        advice.applyDefaultAdvice(form);
+        if (confirmationPlan) {
+            form.setFieldsValue(buildPlanInitialValues(confirmationPlan));
+            if (confirmationPlan.manualNodeSelectRequired && !confirmationPlan.manualNodeId) {
+                form.setFieldsValue({[APPROVAL_PLAN_MANUAL_FIELD]: undefined});
+            }
+        }
+    }, [modalVisible, confirmationPlan, advice.policy]);
 
-    const handleSubmit = (params?: any) => {
+    const finishSuccess = () => {
+        setBatchFailures([]);
+        message.success(
+            FlowMessageRegistry.getInstance().get(
+                FlowMessageKey.APPROVAL_PASS,
+                actionPresenter.buildActionContext(action.id)
+            )
+        );
+        setModalVisible(false);
+        context.close();
+    }
+
+    const handleBatchCompleted = (res: BatchActionCompletedResult) => {
+        const failures = res.failures ?? [];
+        if (res.success && failures.length === 0) {
+            finishSuccess();
+            return;
+        }
+        setBatchFailures(failures);
+        if (failures.length === 0) {
+            message.error('提交失败');
+        } else if (failures.length === 1) {
+            const failure = failures[0];
+            message.error(`${failure.recordTitle || `流程记录 ${failure.recordId}`}：${failure.reason}`);
+        } else {
+            message.error(`共 ${failures.length} 条流程提交失败，请查看失败记录与原因`);
+        }
+    }
+
+    const handlePlanCompleted = (res: ApprovalPlanSubmitResult & { status: 'completed' }) => {
+        const failures = res.failures ?? [];
+        if (res.success && failures.length === 0) {
+            finishSuccess();
+            return;
+        }
+        setBatchFailures(failures);
+        message.error(res.error || '提交失败');
+    }
+
+    /** 人工分支选择变化：同一个弹框内二次预检，动态展开/更新下游操作人字段 */
+    const handleManualNodeChange = async (value: string) => {
+        if (!confirmationPlan || confirmationPlan.mode !== 'single') {
+            return;
+        }
+        const requestId = ++manualRequestIdRef.current;
+        setManualRefreshing(true);
+        setManualRefreshError(null);
+        try {
+            const prepared = await actionPresenter.prepareManualBranchPlan(confirmationPlan, value);
+            if (requestId !== manualRequestIdRef.current) {
+                return;
+            }
+            if (prepared.status === 'ready') {
+                setConfirmationPlan(prepared.plan);
+                if (prepared.plan.manualNodeSelectRequired && !prepared.plan.manualNodeId) {
+                    form.setFieldsValue({[APPROVAL_PLAN_MANUAL_FIELD]: undefined});
+                }
+            } else {
+                setManualRefreshError(prepared.reason);
+                message.error(prepared.reason);
+            }
+        } catch (error) {
+            if (requestId !== manualRequestIdRef.current) {
+                return;
+            }
+            const reason = formatActionError(error);
+            setManualRefreshError(reason);
+            message.error(reason);
+        } finally {
+            if (requestId === manualRequestIdRef.current) {
+                setManualRefreshing(false);
+            }
+        }
+    }
+
+    const handlePlanSubmit = (values: Record<string, any>) => {
+        if (!confirmationPlan || manualRefreshing) {
+            return;
+        }
+        if (manualRefreshError) {
+            message.error(manualRefreshError);
+            return;
+        }
+        const params = advice.withDefaultAdvice(values);
+        actionPresenter.submitApprovalPlan(confirmationPlan, params).then((res) => {
+            if (res.status === 'invalid') {
+                message.error(res.message);
+                return;
+            }
+            if (res.status === 'pending-selection') {
+                // 提交阶段仍要求选择操作人/人工分支：回退到现有独立弹框，保留本次已填参数
+                setRequest(res.params);
+                setOptions(res.options);
+                setResponseType(res.responseType);
+                return;
+            }
+            handlePlanCompleted(res);
+        });
+    }
+
+    /** 旧流程 / 兜底流程提交（独立弹框回选后也走这里） */
+    const handleLegacySubmit = (params?: any) => {
         actionPresenter.action(action.id, advice.withDefaultAdvice(params)).then((res) => {
+            if (!res) {
+                message.error('提交失败');
+                return;
+            }
+            if (res.intercepted) {
+                return;
+            }
+            if (res.batchAction) {
+                if (res.pendingBatchSelection && res.plan) {
+                    setBatchPlan(res.plan);
+                    setBatchGroupIndex(0);
+                    setBatchSelections({});
+                    setBatchFailures([]);
+                    return;
+                }
+                handleBatchCompleted(res as BatchActionCompletedResult);
+                return;
+            }
             if (res.success) {
-                const resOptions = res.data?.options || [];
-                if (resOptions.length > 0) {
-                    const resType = res.data?.responseType || 'OPERATOR_SELECT';
+                const data = res.data;
+                const resOptions = data?.options || [];
+                const resType = data?.responseType;
+                if (resType === 'OPERATOR_SELECT' || resType === 'MANUAL_NODE_SELECT' || resOptions.length > 0) {
                     setRequest(params);
                     setOptions(resOptions);
-                    setResponseType(resType);
+                    setResponseType(resType || 'OPERATOR_SELECT');
                 } else {
-                    message.success(
-                        FlowMessageRegistry.getInstance().get(
-                            FlowMessageKey.APPROVAL_PASS,
-                            actionPresenter.buildActionContext(action.id)
-                        )
-                    );
-                    setModalVisible(false);
-                    context.close();
+                    finishSuccess();
                 }
+                return;
             }
+            const reason = formatActionError(res);
+            message.error(reason);
+            const recordId = state.mergeSingleRecordId ?? state.flow?.recordId ?? 0;
+            setBatchFailures([{
+                recordId,
+                recordTitle: state.flow?.title || state.flow?.workTitle || '当前流程',
+                reason,
+            }]);
+        });
+    }
+
+    const handleBatchGroupChange = (value: Record<string, number[]>) => {
+        if (!batchPlan) {
+            return;
+        }
+        const group = batchPlan.groups[batchGroupIndex];
+        if (!group) {
+            return;
+        }
+        // 取消选人：终止本次批量提交，不提交任何记录
+        if (!value || Object.keys(value).length === 0) {
+            setBatchPlan(undefined);
+            setBatchGroupIndex(0);
+            setBatchSelections({});
+            return;
+        }
+        const nextSelections = {
+            ...batchSelections,
+            [group.signature]: value,
+        };
+        setBatchSelections(nextSelections);
+        const nextIndex = batchGroupIndex + 1;
+        if (nextIndex < batchPlan.groups.length) {
+            setBatchGroupIndex(nextIndex);
+            return;
+        }
+        const plan = batchPlan;
+        setBatchPlan(undefined);
+        setBatchGroupIndex(0);
+        setBatchSelections({});
+        actionPresenter.submitBatchSelections(plan, nextSelections).then((res) => {
+            handleBatchCompleted(res);
         });
     }
 
@@ -96,26 +298,35 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
      * 发起节点默认不弹窗直接提交；但节点策略或宿主策略要求意见必填时必须弹窗，
      * 否则用户没有输入入口，服务端会抛 advice required。
      *
-     * 弹框前先校验业务表单（issue-246）：校验失败时由表单直接展示错误并终止，
-     * 避免用户填完审批意见后才被提示表单必填项缺失。
+     * 非发起节点在业务表单校验通过后先做只读预检，再打开同一个确认弹框：
+     * 意见、人工分支与选人需求统一在该弹框内完成，提交阶段若仍返回待选择项则回退独立弹框。
      */
     const handleActionClick = async () => {
         if (!props.onClickCheck?.(action.id)) {
             return;
         }
-        const formValid = await actionPresenter.validateActionForm(action.id);
-        if (!formValid) {
+        const validation = await actionPresenter.validateActionFormData(action.id);
+        if (!validation.valid) {
             return;
         }
         if (!isStartNode) {
-            openModal();
+            const prepared = await actionPresenter.prepareApprovalPlan(
+                action.id,
+                undefined,
+                validation.formData,
+            );
+            if (prepared.status === 'ready') {
+                openModal(prepared.plan);
+            } else {
+                openModal(null);
+            }
             return;
         }
         const policy = await advice.resolvePolicy();
         if (policy.required) {
-            openModal();
+            openModal(null);
         } else {
-            handleSubmit();
+            handleLegacySubmit();
         }
     }
 
@@ -132,9 +343,12 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
     const actionRef = React.useRef<ApprovalViewPluginAction>(null);
 
     const handlerOK = () => {
-        // 自定义弹框内容时退化为纯确认框，直接提交（无表单可校验）
+        if (manualRefreshing) {
+            return;
+        }
+        // 自定义弹框内容时退化为纯确认框，沿用原有直接提交路径（无表单可校验）
         if (dialogContent?.content) {
-            handleSubmit();
+            handleLegacySubmit();
             return;
         }
         if (actionRef.current) {
@@ -199,7 +413,11 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                         form={form}
                         layout="vertical"
                         onFinish={(values) => {
-                            handleSubmit(values);
+                            if (confirmationPlan) {
+                                handlePlanSubmit(values);
+                            } else {
+                                handleLegacySubmit(values);
+                            }
                         }}
                 >
                     {state.flow?.signRequired && currentOperator && (
@@ -228,21 +446,73 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                         label={"审批意见"}
                         placeholder={"请输入审批意见"}
                     />
+                    {confirmationPlan && (
+                        <Space direction="vertical" size="middle">
+                            {confirmationPlan.manualNodeOptions.length > 0 && (
+                                <ManualSelectField
+                                    key={`manual-${confirmationPlan.manualNodeId ?? 'none'}`}
+                                    options={confirmationPlan.manualNodeOptions}
+                                    onValueChange={handleManualNodeChange}
+                                />
+                            )}
+                            {manualRefreshing && (
+                                <Typography.Text type="secondary">
+                                    正在加载下级节点选人需求...
+                                </Typography.Text>
+                            )}
+                            {confirmationPlan.blockedFailures.length > 0 && (
+                                <Alert
+                                    type="warning"
+                                    showIcon
+                                    message="以下流程记录本次不提交"
+                                    description={(
+                                        <ul>
+                                            {confirmationPlan.blockedFailures.map((failure) => (
+                                                <li key={failure.recordId}>
+                                                    {failure.recordTitle || `流程记录 ${failure.recordId}`}：{failure.reason}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                />
+                            )}
+                            {confirmationPlan.groups.map((group) => (
+                                <div key={group.key}>
+                                    {group.title && (
+                                        <Typography.Text strong>{group.title}</Typography.Text>
+                                    )}
+                                    {group.description && (
+                                        <Typography.Paragraph>
+                                            {group.description}
+                                        </Typography.Paragraph>
+                                    )}
+                                    {group.options.map((option) => (
+                                        <OperatorSelectField
+                                            key={option.id}
+                                            option={option}
+                                            name={buildOperatorFieldName(group.key, option.id)}
+                                        />
+                                    ))}
+                                </div>
+                            ))}
+                        </Space>
+                    )}
                 </Form>
                     )}
                 </div>
 
             </ResizableModal>
 
-            {options && options.length > 0 && responseType === 'OPERATOR_SELECT' && (
+            {responseType === 'OPERATOR_SELECT' && (
                 <OperatorSelectView
                     options={options}
                     onChange={(operatorSelectMap) => {
+                        const currentRequest = request;
                         setOptions([]);
                         setResponseType(null);
                         if (Object.keys(operatorSelectMap).length > 0) {
-                            handleSubmit({
-                                ...request,
+                            handleLegacySubmit({
+                                ...currentRequest,
                                 operatorSelectMap,
                             });
                         }
@@ -250,21 +520,50 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                 />
             )}
 
-            {options && options.length > 0 && responseType !== 'OPERATOR_SELECT' && (
+            {responseType && responseType !== 'OPERATOR_SELECT' && (
                 <ManualView
                     options={options}
                     onChange={(value) => {
+                        const currentRequest = request;
                         setOptions([]);
                         setResponseType(null);
                         if (value) {
-                            handleSubmit({
-                                ...request,
+                            handleLegacySubmit({
+                                ...currentRequest,
                                 manualNodeId: value,
                             });
                         }
                     }}
                 />
             )}
+
+            {batchPlan && batchPlan.groups[batchGroupIndex] && (
+                <OperatorSelectView
+                    key={`${batchPlan.groups[batchGroupIndex].signature}-${batchGroupIndex}`}
+                    options={batchPlan.groups[batchGroupIndex].options}
+                    title={batchPlan.groups[batchGroupIndex].title}
+                    description={batchPlan.groups[batchGroupIndex].description}
+                    onChange={handleBatchGroupChange}
+                />
+            )}
+
+            <ResizableModal
+                title="提交失败记录"
+                open={batchFailures.length > 0}
+                footer={null}
+                onCancel={() => setBatchFailures([])}
+            >
+                <div>
+                    <p>以下流程记录未提交成功，已保持待办：</p>
+                    <ul>
+                        {batchFailures.map((failure) => (
+                            <li key={failure.recordId}>
+                                {failure.recordTitle || `流程记录 ${failure.recordId}`}：{failure.reason}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </ResizableModal>
         </>
     )
 }
