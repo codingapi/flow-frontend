@@ -3,7 +3,7 @@ import {normalizeOperatorIds, buildOperatorInitialValues, isSingleOperatorMode} 
 import {OperatorSelectViewPlugin, OperatorSelectViewPluginKey} from "@coding-flow/flow-approval-presenter";
 import {ViewBindPlugin} from "@coding-flow/flow-core";
 import {ResizableModal} from "@/components/flow-approval/components/resizable-modal";
-import {Form, Input, Radio, Select} from "antd";
+import {Form, Input, Radio, Select, Typography} from "antd";
 import {NodeOption} from "@coding-flow/flow-types";
 
 /**
@@ -90,7 +90,7 @@ export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) =>
 
     return (
         <ResizableModal
-            title={"请选择操作人"}
+            title={props.title ?? "请选择操作人"}
             open={visible}
             destroyOnHidden
             onCancel={() => {
@@ -101,6 +101,11 @@ export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) =>
                 form.submit();
             }}
         >
+            {props.description && (
+                <Typography.Paragraph type="secondary">
+                    {props.description}
+                </Typography.Paragraph>
+            )}
             <Form
                 form={form}
                 onFinish={handleFinish}

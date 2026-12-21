@@ -91,6 +91,7 @@ export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) =>
 
     return (
         <PopupModal
+            title={props.title ?? "请选择操作人"}
             open={visible}
             onClose={() => {
                 setVisible(false);
@@ -100,6 +101,9 @@ export const OperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) =>
                 form.submit();
             }}
         >
+            {props.description && (
+                <div>{props.description}</div>
+            )}
             <Form
                 form={form}
                 layout="vertical"

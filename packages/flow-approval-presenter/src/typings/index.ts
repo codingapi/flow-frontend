@@ -1,4 +1,4 @@
-import {FlowContent, ProcessNode} from "@coding-flow/flow-types";
+import {FlowContent, NodeOption, ProcessNode} from "@coding-flow/flow-types";
 
 /**
  * 流程审批布局组件属性
@@ -50,6 +50,68 @@ export type ApprovalState = {
 
 export const initStateData = {}
 
+/** 动作只读预检的单条结果：本次提交需要设定的下游操作人节点 */
+export interface FlowActionPrecheckResult {
+    recordId: number;
+    options: NodeOption[];
+}
+
+/** 合并批量提交中单条记录失败明细 */
+export interface BatchActionFailure {
+    recordId: number;
+    recordTitle?: string;
+    reason: string;
+}
+
+/** 合并批量提交中共享同一选人需求签名的记录分组 */
+export interface BatchActionSelectionGroup {
+    /** 选人需求签名（空串表示无需选人，不会出现在分组列表中） */
+    signature: string;
+    /** 本组共享同一签名的勾选记录 id */
+    recordIds: number[];
+    /** 本组记录标题（与 recordIds 顺序一致） */
+    recordTitles: string[];
+    /** 本组需要设定的操作人节点 */
+    options: NodeOption[];
+    /** 分组选人弹框标题 */
+    title: string;
+    /** 分组选人弹框说明，异签时注明差异 */
+    description: string;
+}
+
+/** 合并批量提交的单条记录输入 */
+export interface BatchActionRecord {
+    recordId: number;
+    recordTitle?: string;
+    formData: Record<string, any>;
+}
+
+/** 合并批量提交的选人计划（预检后返回给视图层逐组选人） */
+export interface BatchActionPlan {
+    actionId: string;
+    /** 审批意见等动作参数（不含操作人选择字段） */
+    params?: Record<string, any>;
+    records: BatchActionRecord[];
+    groups: BatchActionSelectionGroup[];
+}
+
+/** 合并批量动作仍需选人时返回的待选人结果 */
+export interface BatchActionPendingResult {
+    batchAction: true;
+    success: false;
+    pendingBatchSelection: true;
+    plan: BatchActionPlan;
+}
+
+/** 合并批量动作提交完成结果（仅全部成功时 success 为 true） */
+export interface BatchActionCompletedResult {
+    batchAction: true;
+    success: boolean;
+    failures: BatchActionFailure[];
+}
+
+export type BatchActionOutcome = BatchActionPendingResult | BatchActionCompletedResult;
+
 export interface FlowApprovalApi {
 
     create(body: Record<string, any>, mockKey: string): Promise<number>;
@@ -57,6 +119,12 @@ export interface FlowApprovalApi {
     processNodes(body: Record<string, any>, mockKey: string): Promise<ProcessNode[]>;
 
     action(body: Record<string, any>, mockKey: string): Promise<any>;
+
+    /**
+     * 动作只读预检：返回每条记录本次提交需要设定的下游操作人节点。
+     * 可选实现用于兼容旧宿主；未实现时合并批量提交按原逻辑逐条提交。
+     */
+    precheck?(body: Record<string, any>, mockKey: string): Promise<FlowActionPrecheckResult[]>;
 
     revoke(id: any, mockKey: string): Promise<any>;
 

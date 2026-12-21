@@ -1,5 +1,5 @@
-import {FlowApprovalApi} from "@coding-flow/flow-approval-presenter";
-import {action as actionRecord, create as createRecord, processNodes as postProcessNodes,revoke as revokeRecord,urge as urgeRecord,resetSubProcess as resetSubProcessRecord,reissue as reissueRecord} from "@/api/record";
+import {FlowApprovalApi, FlowActionPrecheckResult} from "@coding-flow/flow-approval-presenter";
+import {action as actionRecord, create as createRecord, processNodes as postProcessNodes,revoke as revokeRecord,urge as urgeRecord,resetSubProcess as resetSubProcessRecord,reissue as reissueRecord, precheck as precheckRecord} from "@/api/record";
 
 export class FlowApprovalApiImpl implements FlowApprovalApi {
 
@@ -12,6 +12,21 @@ export class FlowApprovalApiImpl implements FlowApprovalApi {
 
     action =async (body: Record<string, any>,mockKey:string)=> {
         return await actionRecord(body,mockKey);
+    }
+
+    precheck = async (body: Record<string, any>, mockKey: string): Promise<FlowActionPrecheckResult[]> => {
+        const response = await precheckRecord(body, mockKey);
+        if (!response.success) {
+            throw new Error(response.errMessage || '预检失败');
+        }
+        const data = response.data;
+        if (Array.isArray(data)) {
+            return data as FlowActionPrecheckResult[];
+        }
+        if (data && Array.isArray(data.list)) {
+            return data.list as FlowActionPrecheckResult[];
+        }
+        return [];
     }
 
     processNodes =async (body: Record<string, any>,mockKey:string)=> {
