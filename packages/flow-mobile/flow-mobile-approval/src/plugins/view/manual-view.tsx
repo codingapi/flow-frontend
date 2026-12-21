@@ -1,8 +1,9 @@
 import React from "react";
-import {ApprovalViewPluginAction, ManualViewPlugin, ManualViewPluginKey} from "@coding-flow/flow-approval-presenter";
+import {ApprovalViewPluginAction, ManualViewPlugin, ManualViewPluginKey, normalizeManualNodeId} from "@coding-flow/flow-approval-presenter";
 import {ViewBindPlugin} from "@coding-flow/flow-core";
-import {Selector,Form} from "antd-mobile";
+import {Form} from "antd-mobile";
 import {PopupModal} from "@coding-flow/flow-mobile-ui";
+import {ManualSelectField} from "@/components/flow-approval/components/manual_select_field";
 
 export const ManualView: React.FC<ManualViewPlugin> = (props) => {
     const ManualViewComponent = ViewBindPlugin.getInstance().get(ManualViewPluginKey);
@@ -17,7 +18,7 @@ export const ManualView: React.FC<ManualViewPlugin> = (props) => {
                 if(res){
                     form.submit();
                 }
-            })
+            });
             return;
         }
         form.submit();
@@ -33,8 +34,7 @@ export const ManualView: React.FC<ManualViewPlugin> = (props) => {
     }
 
     const handleOk = (value: any) => {
-        const manualNodeId = value?.manualNodeId;
-        props.onChange(manualNodeId?manualNodeId[0]:'');
+        props.onChange(normalizeManualNodeId(value?.manualNodeId));
         setVisible(false);
     }
 
@@ -56,20 +56,7 @@ export const ManualView: React.FC<ManualViewPlugin> = (props) => {
                 form={form}
                 onFinish={handleOk}
             >
-                <Form.Item
-                    name={"manualNodeId"}
-                    label={"下级节点"}
-                >
-                    <Selector
-                        multiple={false}
-                        options={props.options.map((option) => {
-                            return {
-                                label: option.name,
-                                value: option.id,
-                            }
-                        })}
-                    />
-                </Form.Item>
+                <ManualSelectField options={props.options}/>
             </Form>
         </PopupModal>
     )

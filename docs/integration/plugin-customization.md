@@ -25,6 +25,7 @@
 | 内核层 | flow-core | FlowMessageRegistry / FlowMessageKey | 全局消息文案 |
 | 内核层 | flow-core | GroovyScriptConvertorUtil | Groovy 脚本解析工具 |
 | 审批领域层 | flow-approval-presenter | FlowApprovalApi 接口 | 替换审批后端 API 实现 |
+| 审批领域层 | flow-approval-presenter | 通过确认计划 API | 预检构建单条/合并确认计划、统一提交与回退 |
 | 审批领域层 | flow-approval-presenter | 8 个子视图插件 | 替换选人/减签/签名/节点选择视图 |
 | 审批领域层 | flow-approval-presenter | ActionInterceptor | 审批动作拦截器（提交前拦截） |
 | 审批领域层 | flow-approval-presenter | DialogContentProvider | 审批弹框标题与中间内容自定义 |
@@ -294,10 +295,23 @@ export const useScriptMetaData = (script: string) => {
 审批模块的所有后端调用都经由 `FlowApprovalApi` 接口。默认实现为 `FlowApprovalApiImpl`（底层调用 `HttpClient` 请求 `/api/cmd/record/*` 与 `/api/query/record/*`）。集成方实现该接口即可适配自有后端。
 
 ```typescript
+export interface FlowActionPrecheckResult {
+    recordId: number;
+    manualNodeSelectRequired?: boolean;   // 本次提交第一步需先人工选择下级分支
+    manualNodeOptions?: NodeOption[];     // 人工分支选项
+    options: NodeOption[];                // 下游需设定操作人的节点
+    confirmationUndetermined?: boolean;   // 无法静态判定确认需求，不得当作无需确认
+}
+
 export interface FlowApprovalApi {
     create(body: Record<string, any>, mockKey: string): Promise<number>;
     processNodes(body: Record<string, any>, mockKey: string): Promise<ProcessNode[]>;
     action(body: Record<string, any>, mockKey: string): Promise<any>;
+    /**
+     * 动作只读预检（可选）：返回每条记录本次提交的操作人/人工分支需求。
+     * 未实现（旧后端）或预检失败时，通过动作自动回退到原有独立弹框提交流程。
+     */
+    precheck?(body: Record<string, any>, mockKey: string): Promise<FlowActionPrecheckResult[]>;
     revoke(id: any, mockKey: string): Promise<any>;
     urge(id: any, mockKey: string): Promise<any>;
     resetSubProcess(body: Record<string, any>, mockKey: string): Promise<any>;
@@ -372,8 +386,8 @@ const MyCustomView = () => {
 | `TransferViewPluginKey` | `'TransferViewPlugin'` | antd Select | Selector | 转办动作 |
 | `ReturnViewPluginKey` | `'ReturnViewPlugin'` | antd Select（退回节点） | Selector | 退回动作 |
 | `SignKeyViewPluginKey` | `'SignKeyViewPlugin'` | antd Input.TextArea | antd-mobile TextArea | 通过/驳回动作（签名） |
-| `OperatorSelectViewPluginKey` | `'OperatorSelectViewPlugin'` | ResizableModal + antd Form | PopupModal + Selector | 通过动作（指定下一节点操作人） |
-| `ManualViewPluginKey` | `'ManualViewPlugin'` | ResizableModal + antd Select | PopupModal + Selector | 手动节点走向选择 |
+| `OperatorSelectViewPluginKey` | `'OperatorSelectViewPlugin'` | ResizableModal + antd Form | PopupModal + Selector | 通过动作独立选人弹框（合并确认弹框默认内嵌字段；兜底路径使用本插件） |
+| `ManualViewPluginKey` | `'ManualViewPlugin'` | ResizableModal + antd Select | PopupModal + Selector | 独立人工分支弹框（合并确认弹框默认内嵌字段；兜底路径使用本插件） |
 
 **组件 Props 契约**（自定义组件必须兼容）：
 
@@ -408,15 +422,17 @@ interface SignKeyViewPlugin {
     action?: React.Ref<ApprovalViewPluginAction>;
 }
 
-// 指定操作人（通过动作中 responseType === 'OPERATOR_SELECT' 时弹出）
+// 指定操作人（独立弹框：通过兜底路径 responseType === 'OPERATOR_SELECT' 时弹出）
 interface OperatorSelectViewPlugin {
-    onChange: (value: Record<string, number[]>) => void;  // { nodeId: userId[] }
+    onChange: (value: Record<string, number[]>) => void;  // { nodeId: userId[] }；取消返回 {}
     options: NodeOption[];
+    title?: string;
+    description?: string;
 }
 
-// 手动节点走向选择
+// 手动节点走向选择（独立弹框）
 interface ManualViewPlugin {
-    onChange: (value: string) => void;   // 返回下级节点 id
+    onChange: (value: string) => void;   // 返回下级节点 id；取消返回 ''
     options: NodeOption[];
     action?: React.Ref<ApprovalViewPluginAction>;
 }
@@ -530,7 +546,11 @@ public addActionInterceptor(interceptor: ActionInterceptor): () => void;      //
 public removeActionInterceptor(interceptor: ActionInterceptor): void;        // 取消
 public async interceptAction(actionId: string, params?: any): Promise<boolean>; // 手动触发拦截
 public async validateActionForm(actionId: string): Promise<boolean>;         // 手动触发通过动作的业务表单校验
+public async validateActionFormData(actionId: string): Promise<{valid: boolean; formData?: Record<string, any>}>; // 校验并返回表单数据
 public async action(actionId: string, params?: any): Promise<any>;            // 提交（自动先拦截）
+public async prepareApprovalPlan(actionId: string, params?: any, formData?: Record<string, any>): Promise<ApprovalPlanPreparation>;
+public async prepareManualBranchPlan(plan: ApprovalConfirmationPlan, manualNodeId: unknown, params?: Record<string, any>): Promise<ApprovalPlanPreparation>;
+public async submitApprovalPlan(plan: ApprovalConfirmationPlan, values: Record<string, any>): Promise<ApprovalPlanSubmitResult>;
 public setSubmitRecordIds(recordIds: number[]): void;                        // 合并审批：勾选的流程记录
 public getSubmitRecordIds(): number[];                                       // 合并审批：读取勾选
 public isBatchable(actionId: string): boolean;                               // 动作是否支持合并批量提交
@@ -831,6 +851,26 @@ ViewBindPlugin.getInstance().register(APPROVAL_ADVICE_VIEW_KEY, AdviceInput);
 | `FlowAction.batchable` | 动作是否支持合并批量提交 |
 
 > 切换逐条/批量模式时会清空勾选，避免旧勾选被带到下一次提交。
+
+### 3.11.1 通过动作合并确认弹框（issue #346）
+
+通过动作（`PASS` 及 `triggerType=PASS` 的自定义动作）点击后：业务表单校验通过 → 调用只读预检（单条或只含勾选记录的合并批量）→ 在**同一个确认弹框**中渲染签名、审批意见、人工分支与选人字段 → 一次提交。预检计划与提交逻辑统一在 `@coding-flow/flow-approval-presenter`（`prepareApprovalPlan` / `prepareManualBranchPlan` / `submitApprovalPlan`），PC 与移动端组件仅负责渲染与交互。
+
+| 能力 | 说明 |
+|---|---|
+| 分组选人 | 同签记录共享一组，异签记录在同一弹框内以分组展示（标题、适用记录、差异说明、各自选人字段）；空签记录直接提交 |
+| 人工分支 | 未选分支时展示必填「下级节点」；选择变化后在同一个弹框内二次预检并展开/更新下游选人字段；提交携带 `manualNodeId` 与选人结果 |
+| 合并阻塞标记 | 合并批量中需人工选择分支的记录不提交，在弹框中提前标记记录标题与原因，提交后仍列入失败明细并保持待办 |
+| 提交与失败明细 | 单条一次提交；合并批量按分组选择逐条提交，仅全部成功才关闭；失败记录汇总展示 |
+| 回退策略 | 旧后端无 `api.precheck`、预检失败、`confirmationUndetermined=true` 或提交阶段仍返回 `OPERATOR_SELECT` / `MANUAL_NODE_SELECT` 时，回退到原有确认弹框 + 独立 `OperatorSelectView` / `ManualView` 流程，绝不静默成功；错误文案统一经 `formatActionError` 格式化 |
+| 发起节点 | 无 `recordId` 无法预检：默认不弹窗直接提交，意见必填才弹窗；`INITIATOR_SELECT` 与下游 `APPROVER_SELECT` 仍走独立弹框兜底 |
+| 自定义弹框内容 | `DialogContentProvider` 返回 `content` 时仍为纯确认框，直接走原有提交路径，保持宿主覆盖行为 |
+
+**组件拆分与宿主覆盖兼容**：
+
+- 独立弹框 `OperatorSelectView` / `ManualView` 继续保留 `OperatorSelectViewPluginKey` / `ManualViewPluginKey` 覆盖点，`onChange` 契约不变（取消分别返回 `{}` / `''`）。
+- 字段规则与控件形态抽为可嵌入的 `OperatorSelectField` / `ManualSelectField`（PC 与移动端各一份），独立弹框与合并确认弹框共用，避免校验规则漂移。
+- 合并确认弹框**内嵌默认字段组件**，不直接调用独立弹框组件；因此宿主通过上述两个 key 覆盖的独立弹框仅在回退路径生效。若需整体定制合并弹框，可覆盖 `APPROVAL_ACTION_PASS_KEY`（完全接管按钮与弹框），或依赖 `APPROVAL_ADVICE_VIEW_KEY` / `AdvicePolicyProvider` 定制意见区域。
 
 ---
 

@@ -1,4 +1,8 @@
 import {
+    ApprovalConfirmationPlan,
+    ApprovalPlanGroup,
+    ApprovalPlanPreparation,
+    ApprovalPlanSubmitResult,
     ApprovalState,
     BatchActionCompletedResult,
     BatchActionFailure,
@@ -15,7 +19,16 @@ import {
     describeOperatorSelectOptions,
     MANUAL_NODE_SELECT_BATCH_REASON,
 } from "@/utils/batch_operator_select";
-import { FormActionContext, FlowAction, FlowReissueRequest, FlowSubProcessResetRequest } from "@coding-flow/flow-types";
+import {formatActionError} from "@/utils/action_error";
+import {
+    APPROVAL_PLAN_MANUAL_FIELD,
+    CONFIRMATION_UNDETERMINED_REASON,
+    extractGroupSelection,
+    normalizeManualNodeId,
+    stripPlanOperatorFields,
+    validatePlanValues,
+} from "@/utils/approval_plan";
+import { FormActionContext, FlowAction, FlowReissueRequest, FlowSubProcessResetRequest, NodeOption } from "@coding-flow/flow-types";
 import {
     ActionInterceptor,
     ActionInterceptorManager,
@@ -384,14 +397,28 @@ export class FlowActionPresenter {
      * @returns 校验通过（或该动作无需校验）返回 true；校验失败返回 false
      */
     public async validateActionForm(actionId: string): Promise<boolean> {
+        const result = await this.validateActionFormData(actionId);
+        return result.valid;
+    }
+
+    /**
+     * 校验业务表单并返回校验通过后的表单数据。
+     *
+     * 通过动作在预检前调用一次，既完成业务表单校验，又把同一份表单数据交给预检，
+     * 避免「校验一次、预检再校验一次」导致重复提示。非通过动作直接返回当前保存数据。
+     */
+    public async validateActionFormData(actionId: string): Promise<{
+        valid: boolean;
+        formData?: Record<string, any>;
+    }> {
         if (!this.isPassAction(actionId)) {
-            return true;
+            return {valid: true, formData: this.formActionContext.save() as Record<string, any>};
         }
         try {
-            await this.formActionContext.validate();
-            return true;
+            const formData = await this.formActionContext.validate();
+            return {valid: true, formData: formData as Record<string, any>};
         } catch {
-            return false;
+            return {valid: false};
         }
     }
 
@@ -470,6 +497,15 @@ export class FlowActionPresenter {
         const submittableRecords: BatchActionRecord[] = [];
         for (const record of records) {
             const result = resultByRecordId.get(record.recordId);
+            if (result?.confirmationUndetermined) {
+                // 预检无法静态判定确认需求时不得当作无需确认直接提交，明确列入失败明细
+                blockedFailures.push({
+                    recordId: record.recordId,
+                    recordTitle: record.recordTitle,
+                    reason: CONFIRMATION_UNDETERMINED_REASON,
+                });
+                continue;
+            }
             if (result?.manualNodeSelectRequired) {
                 // 需先人工选择下级分支的记录无法批量统一处理：不弹选人框、不提交，列入失败明细
                 blockedFailures.push({
@@ -523,13 +559,7 @@ export class FlowActionPresenter {
     }
 
     private resolveErrorMessage(error: unknown): string {
-        if (error instanceof Error && error.message) {
-            return error.message;
-        }
-        if (typeof error === 'string' && error) {
-            return error;
-        }
-        return '提交失败';
+        return formatActionError(error);
     }
 
     /**
@@ -637,6 +667,379 @@ export class FlowActionPresenter {
                 plan.groups,
                 plan.blockedFailures ?? [],
             );
+        } finally {
+            this.setLoading(false);
+        }
+    }
+
+    private normalizeInputFormData(formData?: Record<string, any>): Record<string, any> {
+        const result = {...(formData ?? {})};
+        delete result.recordId;
+        return result;
+    }
+
+    private findTodo(recordId: number) {
+        return (this.state.flow?.todos || []).find((item) => item.recordId === recordId);
+    }
+
+    private resolveSingleRecordId(): number | undefined {
+        return this.state.mergeSingleRecordId ?? this.state.flow?.recordId;
+    }
+
+    /** 当前动作按合并批量处理：合并列表（非单条视图）+ 支持批量 + 有勾选记录 */
+    private isBatchPlanning(actionId: string): boolean {
+        const mergeable = this.state.flow?.mergeable || false;
+        return mergeable
+            && this.state.mergeSingleRecordId == null
+            && this.isBatchable(actionId)
+            && this.submitRecordIds.length > 0;
+    }
+
+    private fallbackPreparation(mode: 'single' | 'batch', reason: string): ApprovalPlanPreparation {
+        return {status: 'fallback', mode, reason};
+    }
+
+    /**
+     * 单条确认计划构建：与批量共用预检请求、选人签名与提示口径。
+     * manualNodeId 有值时用于二次预检（人工分支已选），previousManualOptions 用于保留分支选项展示。
+     */
+    private async requestSinglePlan(
+        actionId: string,
+        baseParams: Record<string, any> | undefined,
+        record: BatchActionRecord,
+        manualNodeId: string,
+        previousManualOptions: NodeOption[],
+    ): Promise<ApprovalPlanPreparation> {
+        if (!this.api.precheck) {
+            return this.fallbackPreparation('single', '预检接口不可用，已回退到原有提交方式');
+        }
+        const normalizedParams = {...(this.stripOperatorSelectionParams(baseParams) ?? {})};
+        delete normalizedParams.manualNodeId;
+        const normalizedManualNodeId = normalizeManualNodeId(manualNodeId);
+        const precheckParams: Record<string, any> = {...normalizedParams};
+        if (normalizedManualNodeId) {
+            precheckParams.manualNodeId = normalizedManualNodeId;
+        }
+
+        let precheckResults: FlowActionPrecheckResult[];
+        try {
+            precheckResults = await this.precheckBatchRecords(actionId, precheckParams, [record]);
+        } catch (error) {
+            return this.fallbackPreparation('single', formatActionError(error));
+        }
+
+        const result = (precheckResults || []).find((item) => item?.recordId === record.recordId)
+            ?? (precheckResults || [])[0];
+        if (result?.confirmationUndetermined) {
+            return this.fallbackPreparation('single', CONFIRMATION_UNDETERMINED_REASON);
+        }
+
+        const manualRequired = !!result?.manualNodeSelectRequired;
+        const resultManualOptions = result?.manualNodeOptions ?? [];
+        const manualNodeOptions = resultManualOptions.length > 0
+            ? resultManualOptions
+            : (previousManualOptions ?? []);
+
+        const recordTitle = record.recordTitle ?? `流程记录 ${record.recordId}`;
+        let groups: ApprovalPlanGroup[] = [];
+        if (!manualRequired) {
+            const options = result?.options ?? [];
+            const signature = buildOperatorSelectSignature(options);
+            if (signature) {
+                const detail = describeOperatorSelectOptions(options);
+                groups = [{
+                    key: 'group-0',
+                    signature,
+                    recordIds: [record.recordId],
+                    recordTitles: [recordTitle],
+                    options,
+                    title: '请选择操作人',
+                    description: `适用于：${recordTitle}。${detail}`,
+                }];
+            }
+        }
+
+        const plan: ApprovalConfirmationPlan = {
+            actionId,
+            mode: 'single',
+            params: normalizedParams,
+            records: [record],
+            groups,
+            blockedFailures: [],
+            manualNodeSelectRequired: manualRequired,
+            manualNodeOptions,
+            manualNodeId: manualRequired ? undefined : (normalizedManualNodeId || undefined),
+        };
+        return {status: 'ready', plan};
+    }
+
+    /**
+     * 进入确认弹框前的统一预检：单条与合并批量都返回同一套确认计划。
+     *
+     * 预检不可用（旧后端）、预检失败或无法静态判定时返回 fallback，视图层回退到
+     * 原有独立弹框/正式提交流程，绝不把未知需求当作「无需确认」直接提交。
+     *
+     * @param actionId 动作 ID
+     * @param params 动作基础参数（意见/签名等，不含操作人选择）
+     * @param formData 单条场景已校验的业务表单数据；缺省时由 presenter 校验/读取
+     */
+    public async prepareApprovalPlan(
+        actionId: string,
+        params?: Record<string, any>,
+        formData?: Record<string, any>,
+    ): Promise<ApprovalPlanPreparation> {
+        const baseParams = this.stripOperatorSelectionParams(params);
+        if (this.isBatchPlanning(actionId)) {
+            const records = this.buildBatchRecords([...this.submitRecordIds]);
+            if (!this.api.precheck) {
+                return this.fallbackPreparation('batch', '预检接口不可用，已回退到原有提交方式');
+            }
+            let precheckResults: FlowActionPrecheckResult[];
+            try {
+                precheckResults = await this.precheckBatchRecords(actionId, baseParams, records);
+            } catch (error) {
+                return this.fallbackPreparation('batch', formatActionError(error));
+            }
+            if ((precheckResults || []).some((item) => item?.confirmationUndetermined)) {
+                return this.fallbackPreparation('batch', CONFIRMATION_UNDETERMINED_REASON);
+            }
+            const batchPlan = this.buildBatchPlan(actionId, baseParams, records, precheckResults);
+            const plan: ApprovalConfirmationPlan = {
+                actionId,
+                mode: 'batch',
+                params: batchPlan.params,
+                records: batchPlan.records,
+                groups: batchPlan.groups.map((group, index) => ({
+                    ...group,
+                    key: `group-${index}`,
+                })),
+                blockedFailures: batchPlan.blockedFailures,
+                manualNodeSelectRequired: false,
+                manualNodeOptions: [],
+            };
+            return {status: 'ready', plan};
+        }
+
+        const recordId = this.resolveSingleRecordId();
+        if (!recordId) {
+            return this.fallbackPreparation('single', '当前记录尚未创建，回退到发起提交流程');
+        }
+        let singleFormData: Record<string, any>;
+        if (formData != null) {
+            singleFormData = this.normalizeInputFormData(formData);
+        } else {
+            const validation = await this.validateActionFormData(actionId);
+            if (!validation.valid) {
+                return this.fallbackPreparation('single', '业务表单校验未通过');
+            }
+            singleFormData = this.normalizeInputFormData(validation.formData);
+        }
+        const todo = this.findTodo(recordId);
+        const recordTitle = this.state.flow?.title
+            || this.state.flow?.workTitle
+            || todo?.title
+            || todo?.workTitle
+            || `流程记录 ${recordId}`;
+        const record: BatchActionRecord = {
+            recordId,
+            recordTitle,
+            formData: singleFormData,
+        };
+        return await this.requestSinglePlan(actionId, baseParams, record, '', []);
+    }
+
+    /**
+     * 人工分支选择变化后在同一个确认弹框内二次预检：返回该分支下游的操作人需求。
+     *
+     * @param plan 当前单条计划
+     * @param manualNodeId 选中的人工分支 id；空串表示清空分支重新计算
+     * @param params 额外基础参数（可选）
+     */
+    public async prepareManualBranchPlan(
+        plan: ApprovalConfirmationPlan,
+        manualNodeId: unknown,
+        params?: Record<string, any>,
+    ): Promise<ApprovalPlanPreparation> {
+        if (plan.mode !== 'single') {
+            return this.fallbackPreparation(plan.mode, '仅单条审批支持人工分支选择');
+        }
+        const record = plan.records[0];
+        if (!record) {
+            return this.fallbackPreparation('single', '当前记录不存在');
+        }
+        const mergedParams = {
+            ...(plan.params ?? {}),
+            ...(this.stripOperatorSelectionParams(params) ?? {}),
+        };
+        delete mergedParams.manualNodeId;
+        return await this.requestSinglePlan(
+            plan.actionId,
+            mergedParams,
+            record,
+            normalizeManualNodeId(manualNodeId),
+            plan.manualNodeOptions ?? [],
+        );
+    }
+
+    private buildBatchError(failures: BatchActionFailure[]): string {
+        if (failures.length === 0) {
+            return '提交失败';
+        }
+        if (failures.length === 1) {
+            const failure = failures[0];
+            return `${failure.recordTitle || `流程记录 ${failure.recordId}`}：${failure.reason}`;
+        }
+        return `共 ${failures.length} 条流程提交失败，请查看失败记录与原因`;
+    }
+
+    /**
+     * 确认弹框的唯一提交出口：一次收集意见/签名/人工分支/各分组选人并提交。
+     *
+     * - 单条：一次提交携带所有选择与人工分支；
+     * - 合并批量：按所属分组携带各自选择逐条提交，汇总失败明细，仅全部成功时 success=true；
+     * - 提交阶段仍返回 OPERATOR_SELECT / MANUAL_NODE_SELECT 时返回 pending-selection，
+     *   由视图层回退到独立弹框继续选择，绝不静默成功。
+     */
+    public async submitApprovalPlan(
+        plan: ApprovalConfirmationPlan,
+        values: Record<string, any>,
+    ): Promise<ApprovalPlanSubmitResult> {
+        const invalidMessage = validatePlanValues(plan, values);
+        if (invalidMessage) {
+            return {status: 'invalid', message: invalidMessage};
+        }
+        const cleanedValues = stripPlanOperatorFields(plan, values ?? {});
+        const baseParams: Record<string, any> = {
+            ...(plan.params ?? {}),
+            ...cleanedValues,
+        };
+        delete baseParams[APPROVAL_PLAN_MANUAL_FIELD];
+        delete baseParams.manualNodeId;
+
+        const groupSelections: Record<string, Record<string, number[]>> = {};
+        for (const group of plan.groups) {
+            groupSelections[group.signature] = extractGroupSelection(group, values ?? {});
+        }
+
+        this.setLoading(true);
+        try {
+            if (plan.mode === 'batch') {
+                const completed = await this.submitBatchRecords(
+                    plan.actionId,
+                    baseParams,
+                    plan.records,
+                    groupSelections,
+                    plan.groups,
+                    plan.blockedFailures ?? [],
+                );
+                return {
+                    status: 'completed',
+                    success: completed.success,
+                    batchAction: true,
+                    failures: completed.failures,
+                    error: completed.success ? undefined : this.buildBatchError(completed.failures),
+                };
+            }
+
+            const record = plan.records[0];
+            if (!record) {
+                return {
+                    status: 'completed',
+                    success: false,
+                    batchAction: false,
+                    failures: [],
+                    error: '提交失败',
+                };
+            }
+            const manualNodeId = normalizeManualNodeId(values?.[APPROVAL_PLAN_MANUAL_FIELD])
+                || normalizeManualNodeId(plan.manualNodeId);
+            const actionParams: Record<string, any> = {...baseParams};
+            if (manualNodeId) {
+                actionParams.manualNodeId = manualNodeId;
+            }
+            for (const group of plan.groups) {
+                Object.assign(
+                    actionParams,
+                    buildOperatorSelectionParams(group.options, groupSelections[group.signature]),
+                );
+            }
+
+            let response: any;
+            try {
+                response = await this.submitAction(
+                    plan.actionId,
+                    {...record.formData},
+                    actionParams,
+                    record.recordId,
+                );
+            } catch (error) {
+                const reason = formatActionError(error);
+                return {
+                    status: 'completed',
+                    success: false,
+                    batchAction: false,
+                    failures: [{
+                        recordId: record.recordId,
+                        recordTitle: record.recordTitle,
+                        reason,
+                    }],
+                    error: reason,
+                };
+            }
+
+            if (!response) {
+                return {
+                    status: 'completed',
+                    success: false,
+                    batchAction: false,
+                    failures: [{
+                        recordId: record.recordId,
+                        recordTitle: record.recordTitle,
+                        reason: '提交失败',
+                    }],
+                    error: '提交失败',
+                };
+            }
+            if (response.success === false) {
+                const reason = formatActionError(response);
+                return {
+                    status: 'completed',
+                    success: false,
+                    batchAction: false,
+                    failures: [{
+                        recordId: record.recordId,
+                        recordTitle: record.recordTitle,
+                        reason,
+                    }],
+                    error: reason,
+                };
+            }
+
+            const data = response.data;
+            const responseType = data?.responseType;
+            const options = Array.isArray(data?.options) ? data.options : [];
+            if (responseType === 'OPERATOR_SELECT' || responseType === 'MANUAL_NODE_SELECT') {
+                return {
+                    status: 'pending-selection',
+                    responseType,
+                    options,
+                    params: actionParams,
+                };
+            }
+            if (options.length > 0) {
+                return {
+                    status: 'pending-selection',
+                    responseType: responseType || 'OPERATOR_SELECT',
+                    options,
+                    params: actionParams,
+                };
+            }
+            return {
+                status: 'completed',
+                success: true,
+                batchAction: false,
+                failures: [],
+            };
         } finally {
             this.setLoading(false);
         }

@@ -65,6 +65,10 @@ const FormComponent = ActionFactory.getInstance().getActionForm(actionType);
 | 当前为 `false` | `REDUCE_AUDIT`（候选人/目标按流程实例隔离） |
 | 前端行为 | 合并列表（`todos.length > 1`）不展示 `batchable=false` 的动作；进入单条流程后展示 |
 
+### 6. 通过动作的合并确认弹框
+
+`PASS` 与 `triggerType=PASS` 的自定义动作共用 `PassAction` 组件（PC/移动端）与 `FlowActionPresenter` 的预检确认计划 API：预检结果驱动同一个弹框内的意见、人工分支与选人字段，异签分组共存、人工分支阻塞提前标记；预检不可用/失败/提交阶段仍返回待选择项时回退到独立选人弹框。详细交互与宿主覆盖兼容说明见 `docs/integration/plugin-customization.md` §3.11.1。
+
 ## 使用实例
 
 - `FlowApprovalActions` 遍历动作列表，逐个用工厂渲染；

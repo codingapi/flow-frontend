@@ -58,6 +58,11 @@ export interface FlowActionPrecheckResult {
     /** 人工分支选项（仅 manualNodeSelectRequired 为 true 时有值） */
     manualNodeOptions?: NodeOption[];
     options: NodeOption[];
+    /**
+     * 预检无法静态判定该动作的确认需求（例如自定义动作脚本动态决定目标动作）。
+     * 为 true 时客户端不得当作「无需确认」直接提交，必须回退到正式提交 / 独立选择弹框流程。
+     */
+    confirmationUndetermined?: boolean;
 }
 
 /** 合并批量提交中单条记录失败明细 */
@@ -118,6 +123,69 @@ export interface BatchActionCompletedResult {
 }
 
 export type BatchActionOutcome = BatchActionPendingResult | BatchActionCompletedResult;
+
+/** 合并后确认弹框的选人分组：在批量分组结构上增加同一次弹框内唯一的字段分组键 */
+export interface ApprovalPlanGroup extends BatchActionSelectionGroup {
+    /** 分组字段前缀键，用于避免不同分组下相同节点 id 的表单字段冲突 */
+    key: string;
+}
+
+/** 单条 / 合并批量统一的确认计划（预检结果驱动同一次弹框内的意见、分支与选人字段） */
+export interface ApprovalConfirmationPlan {
+    actionId: string;
+    /** single：单条审批（含合并列表进入单条、不可批量动作）；batch：合并批量勾选记录 */
+    mode: 'single' | 'batch';
+    /** 审批意见 / 签名等基础参数（不含操作人选择字段） */
+    params?: Record<string, any>;
+    /** 本次可提交记录（合并批量已剔除预检阻塞记录） */
+    records: BatchActionRecord[];
+    /** 需要选人的分组；同签合并为一组，异签拆分为多组，空签名不进入分组 */
+    groups: ApprovalPlanGroup[];
+    /** 预检阶段确定本次不提交的记录与原因 */
+    blockedFailures: BatchActionFailure[];
+    /** 单条场景：尚未确定有效人工分支 */
+    manualNodeSelectRequired: boolean;
+    /** 单条场景：人工分支选项（选择后刷新计划时保留，用于继续展示下级节点选择） */
+    manualNodeOptions: NodeOption[];
+    /** 单条场景：当前选中的人工分支 */
+    manualNodeId?: string;
+}
+
+/** 预检构建确认计划的结果：命中预检返回计划，否则明确回退到旧的独立弹框流程 */
+export type ApprovalPlanPreparation =
+    | { status: 'ready'; plan: ApprovalConfirmationPlan }
+    | { status: 'fallback'; mode: 'single' | 'batch'; reason: string };
+
+/** 统一提交结果：单条与合并批量共用的结果模型 */
+export interface ApprovalPlanCompletedResult {
+    status: 'completed';
+    success: boolean;
+    batchAction: boolean;
+    failures: BatchActionFailure[];
+    /** 统一格式化后的错误文案（失败时存在） */
+    error?: string;
+}
+
+/**
+ * 提交阶段仍返回 OPERATOR_SELECT / MANUAL_NODE_SELECT 时回退到现有独立弹框。
+ * params 为已包含意见/签名/已选操作人/人工分支的完整动作参数，供选择后再次提交。
+ */
+export interface ApprovalPlanPendingSelectionResult {
+    status: 'pending-selection';
+    responseType: 'OPERATOR_SELECT' | 'MANUAL_NODE_SELECT' | string;
+    options: NodeOption[];
+    params: Record<string, any>;
+}
+
+export interface ApprovalPlanInvalidResult {
+    status: 'invalid';
+    message: string;
+}
+
+export type ApprovalPlanSubmitResult =
+    | ApprovalPlanCompletedResult
+    | ApprovalPlanPendingSelectionResult
+    | ApprovalPlanInvalidResult;
 
 export interface FlowApprovalApi {
 
