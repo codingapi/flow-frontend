@@ -1,5 +1,18 @@
 # @coding-flow/flow-mobile-approval
 
+## 0.4.1
+
+### Patch Changes
+
+- 移动端合并审批批量选人与失败记录展示（#343）
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.1
+  - @coding-flow/flow-types@0.4.1
+  - @coding-flow/flow-approval-presenter@0.4.1
+  - @coding-flow/flow-icons@0.4.1
+  - @coding-flow/flow-mobile-form@0.4.1
+  - @coding-flow/flow-mobile-ui@0.4.1
+
 ## 0.4.0
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @coding-flow/flow-design
 
+## 0.4.1
+
+### Patch Changes
+
+- 版本号升级至 0.4.1（Fixed 模式全组同步，配合 0.4.1 发布，本包无对外功能变更）
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.1
+  - @coding-flow/flow-types@0.4.1
+  - @coding-flow/flow-icons@0.4.1
+  - @coding-flow/flow-pc-ui@0.4.1
+
 ## 0.4.0
 
 ### Minor Changes

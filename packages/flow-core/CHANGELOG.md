@@ -1,5 +1,11 @@
 # @coding-flow/flow-core
 
+## 0.4.1
+
+### Patch Changes
+
+- 版本号升级至 0.4.1（Fixed 模式全组同步，配合 0.4.1 发布，本包无对外功能变更）
+
 ## 0.4.0
 
 ### Minor Changes

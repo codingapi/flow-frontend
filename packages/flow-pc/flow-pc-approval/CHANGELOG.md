@@ -1,5 +1,19 @@
 # @coding-flow/flow-pc-approval
 
+## 0.4.1
+
+### Patch Changes
+
+- 合并审批批量选人与失败记录展示（#343）
+- 修复发起流程选择弹窗排版溢出与错误状态（#344）
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.1
+  - @coding-flow/flow-types@0.4.1
+  - @coding-flow/flow-approval-presenter@0.4.1
+  - @coding-flow/flow-icons@0.4.1
+  - @coding-flow/flow-pc-form@0.4.1
+  - @coding-flow/flow-pc-ui@0.4.1
+
 ## 0.4.0
 
 ### Patch Changes
