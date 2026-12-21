@@ -2,8 +2,9 @@ import React from "react";
 import {ManualViewPlugin, ManualViewPluginKey} from "@coding-flow/flow-approval-presenter"
 import {ViewBindPlugin} from "@coding-flow/flow-core";
 import {ResizableModal} from "@/components/flow-approval/components/resizable-modal";
-import {Select, Form} from "antd";
+import {Form} from "antd";
 import {ApprovalViewPluginAction} from "@coding-flow/flow-approval-presenter";
+import {ManualSelectField} from "@/components/flow-approval/components/manual_select_field";
 
 
 export const ManualView: React.FC<ManualViewPlugin> = (props) => {
@@ -59,20 +60,7 @@ export const ManualView: React.FC<ManualViewPlugin> = (props) => {
                 onFinish={handlerFinish}
                 layout="vertical"
             >
-                <Form.Item
-                    name={"manualNodeId"}
-                    label={"下级节点"}
-                >
-                    <Select
-                        placeholder={"请选择下级节点走向"}
-                        options={props.options.map(item => {
-                            return {
-                                value: item.id,
-                                label: item.name
-                            }
-                        })}
-                    />
-                </Form.Item>
+                <ManualSelectField options={props.options}/>
             </Form>
 
         </ResizableModal>
