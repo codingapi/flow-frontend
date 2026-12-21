@@ -119,6 +119,7 @@ React 18、TypeScript 5、pnpm 10、Rsbuild/Rslib（构建）、@rstest/core（�
 - 前端文件命名规范：使用小写字母 + 下划线组合（如 `script_editor.tsx`、`variable_picker.tsx`）
 - **前端导入规范**：引入当前文件夹下的内容使用 `./` 相对路径，引入其他模块的代码使用 `@/` 路径别名
 - **前端样式规范**：组件样式使用 `.module.scss` 模块化方式引入，禁止在 TSX 文件中使用内联 `style` 对象定义样式
+- **新增/修改的文本文件保留文件末尾换行**：提交前用 `git diff --check` 或等价检查确认
 
 ### 工程规范（强制）
 
