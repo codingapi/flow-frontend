@@ -1,5 +1,12 @@
 # @coding-flow/flow-core
 
+## 0.4.2
+
+### Patch Changes
+
+- `ViewBindPlugin` 新增 `unregister(name)`，支持注销已注册视图并回退默认实现（issue codingapi/flow-engine#351）
+- 版本号升级至 0.4.2（Fixed 模式全组同步，配合 0.4.2 发布）
+
 ## 0.4.1
 
 ### Patch Changes

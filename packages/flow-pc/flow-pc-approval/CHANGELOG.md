@@ -1,5 +1,21 @@
 # @coding-flow/flow-pc-approval
 
+## 0.4.2
+
+### Patch Changes
+
+- 新增默认「请选择操作人」内容视图 `OperatorSelectContentView` 与受控字段组件 `OperatorSelectField` 并从包入口导出，与自定义视图共用 `OperatorSelectViewPlugin` 契约（issue codingapi/flow-engine#351）
+- 独立选人弹框与合并确认弹框操作人区统一通过 `OperatorSelectViewPluginKey` 渲染自定义视图或默认内容；框架统一校验并回传 `errors` / `errorMessage`，默认值与人工分支变化由 presenter 工具对账
+- **迁移提示**：`OperatorSelectViewPlugin` 旧整弹框契约升级为内容级契约，迁移方式见 `docs/integration/plugin-customization.md` §3.3.1
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.2
+  - @coding-flow/flow-types@0.4.2
+  - @coding-flow/flow-approval-presenter@0.4.2
+  - @coding-flow/flow-icons@0.4.2
+  - @coding-flow/flow-pc-form@0.4.2
+  - @coding-flow/flow-pc-ui@0.4.2
+
 ## 0.4.1
 
 ### Patch Changes

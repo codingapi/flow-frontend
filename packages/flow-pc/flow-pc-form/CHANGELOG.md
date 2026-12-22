@@ -1,5 +1,15 @@
 # @coding-flow/flow-pc-form
 
+## 0.4.2
+
+### Patch Changes
+
+- 版本号升级至 0.4.2（Fixed 模式全组同步，配合 0.4.2 发布，本包无对外功能变更）
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.2
+  - @coding-flow/flow-types@0.4.2
+
 ## 0.4.1
 
 ### Patch Changes
