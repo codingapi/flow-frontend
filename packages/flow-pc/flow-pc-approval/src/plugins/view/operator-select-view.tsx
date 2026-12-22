@@ -9,7 +9,6 @@ import {
     toStandaloneOperatorSelectionMap,
     validateOperatorSelectionValue,
 } from "@coding-flow/flow-approval-presenter";
-import {ViewBindPlugin} from "@coding-flow/flow-core";
 import {ResizableModal} from "@/components/flow-approval/components/resizable-modal";
 import {message} from "antd";
 import {NodeOption} from "@coding-flow/flow-types";
