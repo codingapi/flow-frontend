@@ -37,6 +37,9 @@ plugin.register('router-view', RouterViewComponent);
 const plugin = ViewBindPlugin.getInstance();
 const ViewComponent = plugin.get('condition-view');
 // 渲染: <ViewComponent {...props} />
+
+// 注销后恢复为未注册（调用方回退默认实现）
+plugin.unregister('condition-view');
 ```
 
 ### 3. 在项目中的典型用法

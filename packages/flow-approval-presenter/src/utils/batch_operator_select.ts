@@ -1,4 +1,5 @@
 import { NodeOption } from "@coding-flow/flow-types";
+import { formatOperatorDisplayLabel } from "./operator_display";
 
 /** 合并批量遇到需先人工选择下级分支时的明确提示 */
 export const MANUAL_NODE_SELECT_BATCH_REASON = '需先人工选择下级分支，无法合并批量处理，请逐条处理';
@@ -96,15 +97,79 @@ export const buildOperatorSelectionParams = (
 
 /**
  * 描述一组选人需求的具体内容，用于异签分组弹框注明差异。
+ * 非默认身份以 `姓名(userId)[identity]` 展示，默认身份不追加后缀。
  */
 export const describeOperatorSelectOptions = (options: NodeOption[]): string => {
     return options.map((option) => {
         const operators = option.operators ?? [];
         const range = operators.length > 0
-            ? operators.map((operator) => `${operator.name}(${operator.userId})`).join('、')
+            ? operators.map(formatOperatorDisplayLabel).join('、')
             : '不限范围';
         const maxCount = option.maxOperatorCount ?? -1;
         const count = maxCount >= 0 ? `最多可选 ${maxCount} 人` : '人数不限';
         return `${option.name}：候选范围 ${range}，${count}`;
     }).join('；');
+};
+
+const sortOptions = (options: NodeOption[]): NodeOption[] => {
+    return [...options].sort((left, right) => left.id.localeCompare(right.id));
+};
+
+const buildNodeRequirementKey = (options: NodeOption[]): string => {
+    return sortOptions(options)
+        .map((option) => `${option.id}|${option.name ?? ''}|${option.type ?? ''}`)
+        .join(';');
+};
+
+const buildCandidateRangeKey = (options: NodeOption[]): string => {
+    return sortOptions(options).map((option) => {
+        const ids = Array.from(new Set((option.operators ?? []).map((operator) => operator.userId)))
+            .sort((left, right) => left - right)
+            .join(',');
+        return `${option.id}:${ids}`;
+    }).join(';');
+};
+
+const buildCandidateIdentityKey = (options: NodeOption[]): string => {
+    return sortOptions(options).map((option) => {
+        const identities = Array.from(new Set(
+            (option.operators ?? []).map((operator) => `${operator.userId}:${operator.identity ?? ''}`),
+        ))
+            .sort()
+            .join(',');
+        return `${option.id}:${identities}`;
+    }).join(';');
+};
+
+const buildMaxCountKey = (options: NodeOption[]): string => {
+    return sortOptions(options)
+        .map((option) => `${option.id}:${option.maxOperatorCount ?? -1}`)
+        .join(';');
+};
+
+/**
+ * 计算当前分组与其余分组的选人需求差异项，用于异签分组说明明确指出不同点。
+ */
+export const describeOperatorSelectGroupDifferences = (
+    currentOptions: NodeOption[],
+    otherGroupOptions: NodeOption[][],
+): string[] => {
+    const differs = (buildKey: (options: NodeOption[]) => string): boolean => {
+        const currentKey = buildKey(currentOptions);
+        return otherGroupOptions.some((options) => buildKey(options) !== currentKey);
+    };
+    const reasons: string[] = [];
+    if (differs(buildNodeRequirementKey)) {
+        reasons.push('节点不同');
+    }
+    if (differs(buildCandidateRangeKey)) {
+        reasons.push('候选范围不同');
+    }
+    if (differs(buildCandidateIdentityKey)) {
+        reasons.push('候选人身份不同');
+    }
+    if (differs(buildMaxCountKey)) {
+        reasons.push('人数上限不同');
+    }
+    return reasons;
 };

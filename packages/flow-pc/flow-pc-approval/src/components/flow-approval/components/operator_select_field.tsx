@@ -1,97 +1,128 @@
 import React from "react";
-import {normalizeOperatorIds, isSingleOperatorMode} from "@coding-flow/flow-approval-presenter";
+import {
+    formatOperatorDisplayLabel,
+    isSingleOperatorMode,
+    normalizeOperatorIds,
+} from "@coding-flow/flow-approval-presenter";
 import {Form, Input, Radio, Select} from "antd";
 import {NodeOption} from "@coding-flow/flow-types";
 
+export interface OperatorSelectFieldProps {
+    option: NodeOption;
+    /** 当前选中值（单选用长度 0/1 的数组表达） */
+    value?: number[];
+    /** 值变化回调：返回规范化后的 userId 数组 */
+    onChange?: (value: number[]) => void;
+    /** 字段级校验错误文案（由框架统一校验产出） */
+    error?: string;
+    disabled?: boolean;
+}
+
+const emptyIds: number[] = [];
+
+const toInputText = (ids: number[]): string => (ids.length > 0 ? ids.join(',') : '');
+
 /**
- * 根据可选范围与 maxOperatorCount 适配选人组件：
- * - 无可选范围：文本输入，配合数量校验规则
+ * 根据可选范围与 maxOperatorCount 适配选人控件：
+ * - 无可选范围：文本输入
  * - 最大可选人数为 1：单选（Radio.Group）
  * - 其他：多选（Select multiple），maxOperatorCount 限制最大数量
  */
-const renderOperatorSelector = (option: NodeOption) => {
+const OperatorSelector: React.FC<OperatorSelectFieldProps> = (props) => {
+    const {option, value = emptyIds, onChange, disabled} = props;
     const operators = option.operators ?? [];
     const maxCount = option.maxOperatorCount ?? -1;
     const isSingle = isSingleOperatorMode(option.maxOperatorCount);
 
+    // 文本输入保留原始输入串，避免输入逗号时被 number[] 规范化立即吞掉
+    const [inputText, setInputText] = React.useState(() => toInputText(value));
+    React.useEffect(() => {
+        const normalizedText = normalizeOperatorIds(inputText).join(',');
+        const normalizedValue = value.join(',');
+        if (normalizedText !== normalizedValue) {
+            setInputText(toInputText(value));
+        }
+    }, [value]);
+
     if (operators.length === 0) {
-        return <Input placeholder={"请输入操作人ID，多个用逗号分隔"}/>;
+        return (
+            <Input
+                placeholder={"请输入操作人ID，多个用逗号分隔"}
+                value={inputText}
+                disabled={disabled}
+                onChange={(event) => {
+                    const nextText = event.target.value;
+                    setInputText(nextText);
+                    onChange?.(normalizeOperatorIds(nextText));
+                }}
+            />
+        );
     }
 
-    const options = operators.map(o => ({label: `${o.name}(${o.userId})`, value: o.userId}));
+    const options = operators.map(o => ({label: formatOperatorDisplayLabel(o), value: o.userId}));
 
     if (isSingle) {
-        return <Radio.Group options={options}/>;
+        return (
+            <Radio.Group
+                options={options}
+                value={value[0]}
+                disabled={disabled}
+                onChange={(event) => {
+                    const raw = event.target.value;
+                    if (raw == null || raw === '') {
+                        onChange?.([]);
+                        return;
+                    }
+                    onChange?.([Number(raw)]);
+                }}
+            />
+        );
     }
 
     return (
         <Select
             mode="multiple"
             maxCount={maxCount > 1 ? maxCount : undefined}
+            value={value}
+            disabled={disabled}
             placeholder="请选择操作人"
             optionFilterProp="label"
             options={options}
+            onChange={(values) => {
+                const ids = normalizeOperatorIds(values);
+                onChange?.(maxCount > 1 ? ids.slice(0, maxCount) : ids);
+            }}
         />
     );
 };
 
 /**
- * 数量校验：仅对无可选范围（文本输入）的场景生效，
- * 有可选范围时 antd Select 的 maxCount 已限制选择数量
- */
-const buildCountRule = (option: NodeOption) => {
-    const maxCount = option.maxOperatorCount ?? -1;
-    if (maxCount < 0 || (option.operators && option.operators.length > 0)) {
-        return undefined;
-    }
-    return {
-        validator: (_: any, value: any) => {
-            const ids = normalizeOperatorIds(value);
-            if (ids.length > maxCount) {
-                return Promise.reject(new Error(`最多可选 ${maxCount} 人`));
-            }
-            return Promise.resolve();
-        }
-    };
-};
-
-export interface OperatorSelectFieldProps {
-    option: NodeOption;
-    /** 表单字段名（独立弹框使用节点 id；合并弹框使用带分组前缀的唯一字段名） */
-    name: string;
-}
-
-/**
- * 可嵌入的单个操作人字段。
+ * 可嵌入的单个操作人字段（受控组件）。
  *
- * 独立 OperatorSelectView 与合并确认弹框共用本组件，保证标题、范围提示、
- * 数量提示、控件形态与校验规则只有一个事实来源，避免两处规则漂移。
+ * 默认内容视图、独立弹框与合并确认弹框共用本组件，控件形态、范围提示与数量提示
+ * 只有一个事实来源；必填/上限/候选范围校验由框架统一执行并通过 error 回传。
  */
-export const OperatorSelectField: React.FC<OperatorSelectFieldProps> = ({option, name}) => {
+export const OperatorSelectField: React.FC<OperatorSelectFieldProps> = (props) => {
+    const {option, error} = props;
     const operators = option.operators ?? [];
     const maxCount = option.maxOperatorCount ?? -1;
     const rangeHint = operators.length > 0
-        ? `可选：${operators.map(o => `${o.name}(${o.userId})`).join('、')}`
+        ? `可选：${operators.map(formatOperatorDisplayLabel).join('、')}`
         : undefined;
     const countHint = maxCount >= 0
         ? (maxCount === 1 ? '（单选）' : `（最多可选 ${maxCount} 人）`)
         : undefined;
     const extra = [rangeHint, countHint].filter(Boolean).join('，');
-    const countRule = buildCountRule(option);
     return (
         <Form.Item
-            name={name}
+            layout="vertical"
             label={`${option.name} - 操作人`}
+            required
             extra={extra || undefined}
-            rules={[
-                {
-                    required: true,
-                    message: `请为 ${option.name} 指定操作人`
-                },
-                ...(countRule ? [countRule] : [])
-            ]}
+            validateStatus={error ? 'error' : undefined}
+            help={error ? <span role="alert">{error}</span> : undefined}
         >
-            {renderOperatorSelector(option)}
+            <OperatorSelector {...props}/>
         </Form.Item>
     );
 };

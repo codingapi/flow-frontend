@@ -10,6 +10,7 @@ import {
 import {
     buildOperatorSelectSignature,
     buildOperatorSelectionParams,
+    describeOperatorSelectOptions,
 } from "@/utils/batch_operator_select";
 import { FlowAction, FlowTodo, FormActionContext, NodeOption } from "@coding-flow/flow-types";
 
@@ -134,6 +135,52 @@ describe.sequential('选人需求签名与提交参数工具', () => {
         expect(buildOperatorSelectSignature([])).toEqual('');
     });
 
+    it('同 userId 不同身份视为不同参与人：签名不同且 describe 展示非默认身份', () => {
+        const deptOption = buildOption({
+            maxOperatorCount: -1,
+            operators: [{ userId: 1, name: 'admin', flowManager: false, identity: 'department2' }],
+        });
+        const defaultOption = buildOption({
+            maxOperatorCount: -1,
+            operators: [{
+                userId: 1,
+                name: 'admin',
+                flowManager: false,
+                identity: null as unknown as string,
+            }],
+        });
+        const emptyIdentityOption = buildOption({
+            maxOperatorCount: -1,
+            operators: [{ userId: 1, name: 'admin', flowManager: false, identity: '' }],
+        });
+
+        expect(buildOperatorSelectSignature([deptOption]))
+            .not.toEqual(buildOperatorSelectSignature([defaultOption]));
+        expect(buildOperatorSelectSignature([defaultOption]))
+            .toEqual(buildOperatorSelectSignature([emptyIdentityOption]));
+
+        const deptDetail = describeOperatorSelectOptions([deptOption]);
+        expect(deptDetail).toContain('admin(1)[department2]');
+        const defaultDetail = describeOperatorSelectOptions([defaultOption]);
+        expect(defaultDetail).toContain('admin(1)');
+        expect(defaultDetail).not.toContain('admin(1)[');
+        expect(describeOperatorSelectOptions([emptyIdentityOption])).not.toContain('[');
+    });
+
+    it('同一 NodeOption 内同 userId 多身份受 userId 选择契约限制，按候选顺序取首个身份', () => {
+        const option = buildOption({
+            operators: [
+                { userId: 1, name: 'admin', flowManager: false, identity: 'department2' },
+                { userId: 1, name: 'admin', flowManager: false, identity: 'department3' },
+            ],
+        });
+        const params = buildOperatorSelectionParams([option], { [option.id]: [1] });
+        expect(params.operatorSelectMap).toEqual({ [option.id]: [1] });
+        expect(params.operatorSelectOperators).toEqual({
+            [option.id]: [{ operatorId: 1, identity: 'department2' }],
+        });
+    });
+
     it('带身份候选范围生成 operatorSelectMap 与 operatorSelectOperators', () => {
         const option = buildOption({
             operators: [
@@ -244,6 +291,82 @@ describe.sequential('FlowActionPresenter 合并批量预检与一次提交（iss
         expect(requests[0].advice.operatorSelectMap).toEqual({ 'node-c': [4] });
         expect(requests[1].advice.operatorSelectMap).toEqual({ 'node-c': [3] });
         expect(requests[2].advice.operatorSelectMap).toEqual({ 'node-c': [4] });
+    });
+
+    it('同 userId 不同身份拆分为不同分组，分组说明注明身份差异且提交携带各自身份', async () => {
+        const action = buildPassAction();
+        const deptOption = buildOption({
+            id: 'node-identity',
+            name: '审批节点',
+            maxOperatorCount: -1,
+            operators: [{
+                userId: 1,
+                name: 'admin',
+                flowManager: false,
+                identity: 'department2',
+            }],
+        });
+        const defaultOption = buildOption({
+            id: 'node-identity',
+            name: '审批节点',
+            maxOperatorCount: -1,
+            operators: [{
+                userId: 1,
+                name: 'admin',
+                flowManager: false,
+                identity: null as unknown as string,
+            }],
+        });
+        const { api, action: actionMock } = buildApi({
+            precheckResults: [
+                { recordId: 1, options: [deptOption] },
+                { recordId: 2, options: [deptOption] },
+                { recordId: 3, options: [defaultOption] },
+                { recordId: 4, options: [defaultOption] },
+            ],
+            action: async () => ({ success: true, data: null }),
+        });
+        const fourTodos = [
+            ...defaultTodos,
+            buildTodo(4, 'd', '流程四'),
+        ];
+        const presenter = buildPresenter(buildMergeState(fourTodos, action), api);
+        presenter.setSubmitRecordIds([1, 2, 3, 4]);
+
+        const result = await presenter.action('pass-1', { advice: '同意' }) as BatchActionPendingResult;
+
+        expect(result.plan.groups).toHaveLength(2);
+        const deptGroup = result.plan.groups.find((group) => group.recordIds.includes(1));
+        const defaultGroup = result.plan.groups.find((group) => group.recordIds.includes(3));
+        expect(deptGroup).toBeTruthy();
+        expect(defaultGroup).toBeTruthy();
+        expect(deptGroup!.recordIds).toEqual([1, 2]);
+        expect(defaultGroup!.recordIds).toEqual([3, 4]);
+        expect(deptGroup!.description).toContain('候选人身份不同');
+        expect(deptGroup!.description).toContain('admin(1)[department2]');
+        expect(defaultGroup!.description).toContain('候选人身份不同');
+        expect(defaultGroup!.description).toContain('admin(1)');
+        expect(defaultGroup!.description).not.toContain('[department2]');
+
+        const completed = await presenter.submitBatchSelections(result.plan, {
+            [deptGroup!.signature]: { 'node-identity': [1] },
+            [defaultGroup!.signature]: { 'node-identity': [1] },
+        });
+        expect(completed.success).toBe(true);
+        expect(actionMock).toHaveBeenCalledTimes(4);
+        const callsByRecord = new Map(
+            actionMock.mock.calls.map((call: any[]) => [call[0].recordId, call[0]]),
+        );
+        for (const recordId of [1, 2]) {
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectMap).toEqual({ 'node-identity': [1] });
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectOperators).toEqual({
+                'node-identity': [{ operatorId: 1, identity: 'department2' }],
+            });
+        }
+        for (const recordId of [3, 4]) {
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectMap).toEqual({ 'node-identity': [1] });
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectOperators).toBeUndefined();
+        }
     });
 
     it('混合批次只对需要选人的记录弹框，空签名记录直接提交', async () => {

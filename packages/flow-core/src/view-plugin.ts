@@ -21,6 +21,13 @@ export class ViewBindPlugin {
         this.cache.set(name,view);
     }
 
+    /**
+     * 注销已注册的视图组件，注销后回退到框架默认实现。
+     */
+    public unregister(name:string){
+        this.cache.delete(name);
+    }
+
     public get(name:string){
         return this.cache.get(name);
     }

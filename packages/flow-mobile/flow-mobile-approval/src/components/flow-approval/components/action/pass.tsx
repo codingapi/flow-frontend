@@ -10,9 +10,16 @@ import {
     BatchActionPlan,
     DialogContent,
     APPROVAL_PLAN_MANUAL_FIELD,
-    buildOperatorFieldName,
-    buildPlanInitialValues,
+    OperatorSelectViewErrors,
+    OperatorSelectViewValue,
+    buildOperatorSelectionFormValues,
+    buildOperatorSelectionInitialValue,
+    buildOperatorSelectRecords,
+    buildPlanOperatorSelectionGroups,
     formatActionError,
+    reconcileOperatorSelectionValue,
+    resolveStandaloneOperatorSelectRecords,
+    validateOperatorSelectionValue,
     useApprovalContext,
 } from "@coding-flow/flow-approval-presenter";
 import {SignKeyView} from "@/plugins/view/sign-key-view";
@@ -22,23 +29,16 @@ import {OperatorSelectView} from "@/plugins/view/operator-select-view";
 import {ManualView} from "@/plugins/view/manual-view";
 import {APPROVAL_ACTION_PASS_KEY} from "@/components/flow-approval";
 import {AdviceField, useAdvicePolicy} from "@/components/flow-approval/components/advice-field";
-import {OperatorSelectField} from "@/components/flow-approval/components/operator_select_field";
+import {OperatorSelectContentSlot} from "@/components/flow-approval/components/operator_select_content_slot";
 import {ManualSelectField} from "@/components/flow-approval/components/manual_select_field";
 
 /**
- * 移动端表单值适配：Selector 单选用数组表达，多选保持 string[]，文本输入不预填。
+ * 移动端人工分支字段初值适配：Selector 单选用数组表达。
  */
 const buildMobilePlanInitialValues = (plan: ApprovalConfirmationPlan): Record<string, any> => {
-    const raw = buildPlanInitialValues(plan);
     const values: Record<string, any> = {};
-    for (const [key, value] of Object.entries(raw)) {
-        if (key === APPROVAL_PLAN_MANUAL_FIELD) {
-            values[key] = value ? [String(value)] : [];
-        } else if (Array.isArray(value)) {
-            values[key] = value.map(String);
-        } else if (value != null) {
-            values[key] = [String(value)];
-        }
+    if (plan.manualNodeId) {
+        values[APPROVAL_PLAN_MANUAL_FIELD] = [String(plan.manualNodeId)];
     }
     if (plan.manualNodeSelectRequired && !plan.manualNodeId) {
         values[APPROVAL_PLAN_MANUAL_FIELD] = [];
@@ -65,6 +65,10 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
 
     /** 预检驱动的统一确认计划（单条 / 合并批量共用同一个弹框） */
     const [confirmationPlan, setConfirmationPlan] = React.useState<ApprovalConfirmationPlan | null>(null);
+    /** 操作人选择内容值：分组键 -> 节点 id -> userId[]（默认与自定义内容视图共用） */
+    const [operatorSelectionValue, setOperatorSelectionValue] = React.useState<OperatorSelectViewValue>({});
+    const [operatorSelectionErrors, setOperatorSelectionErrors] = React.useState<OperatorSelectViewErrors>({});
+    const [operatorSelectionErrorMessage, setOperatorSelectionErrorMessage] = React.useState<string | undefined>(undefined);
     const [manualRefreshing, setManualRefreshing] = React.useState(false);
     const [manualRefreshError, setManualRefreshError] = React.useState<string | null>(null);
     const manualRequestIdRef = React.useRef(0);
@@ -85,6 +89,23 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
 
     const currentOperator = state.flow?.currentOperator;
 
+    const operatorGroups = React.useMemo(
+        () => (confirmationPlan ? buildPlanOperatorSelectionGroups(confirmationPlan) : []),
+        [confirmationPlan],
+    );
+    const operatorInitialValue = React.useMemo(
+        () => buildOperatorSelectionInitialValue(operatorGroups),
+        [operatorGroups],
+    );
+    const standaloneOperatorRecords = React.useMemo(
+        () => resolveStandaloneOperatorSelectRecords(state.flow, state.mergeSingleRecordId),
+        [state.flow, state.mergeSingleRecordId],
+    );
+    const batchGroupOperatorRecords = React.useMemo(() => {
+        const group = batchPlan?.groups[batchGroupIndex];
+        return group ? buildOperatorSelectRecords(group.recordIds, group.recordTitles) : [];
+    }, [batchPlan, batchGroupIndex]);
+
     const [form] = Form.useForm();
 
     /** 打开弹框：先解析自定义弹框内容（标题/中间内容）与意见策略，再渲染，避免意见框闪烁 */
@@ -93,6 +114,11 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
         setDialogContent(null);
         advice.resetPolicy();
         setConfirmationPlan(plan);
+        setOperatorSelectionValue(buildOperatorSelectionInitialValue(
+            plan ? buildPlanOperatorSelectionGroups(plan) : [],
+        ));
+        setOperatorSelectionErrors({});
+        setOperatorSelectionErrorMessage(undefined);
         setManualRefreshing(false);
         setManualRefreshError(null);
         manualRequestIdRef.current += 1;
@@ -124,6 +150,16 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
             form.setFieldsValue(buildMobilePlanInitialValues(confirmationPlan));
         }
     }, [modalVisible, confirmationPlan, advice.policy]);
+
+    /** 打开弹框或人工分支二次预检更新计划后：对账选中值，清理过期选择并补新默认值 */
+    React.useEffect(() => {
+        if (!modalVisible) {
+            return;
+        }
+        setOperatorSelectionValue((previous) => reconcileOperatorSelectionValue(previous, operatorGroups));
+        setOperatorSelectionErrors({});
+        setOperatorSelectionErrorMessage(undefined);
+    }, [modalVisible, operatorGroups]);
 
     const finishSuccess = () => {
         setBatchFailures([]);
@@ -181,6 +217,12 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
             }
             if (prepared.status === 'ready') {
                 setConfirmationPlan(prepared.plan);
+                setOperatorSelectionValue((previous) => reconcileOperatorSelectionValue(
+                    previous,
+                    buildPlanOperatorSelectionGroups(prepared.plan),
+                ));
+                setOperatorSelectionErrors({});
+                setOperatorSelectionErrorMessage(undefined);
                 if (prepared.plan.manualNodeSelectRequired && !prepared.plan.manualNodeId) {
                     form.setFieldsValue({[APPROVAL_PLAN_MANUAL_FIELD]: []});
                 }
@@ -258,6 +300,9 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
             handleLegacySubmit();
             return;
         }
+        if (confirmationPlan && !validateOperatorSelection()) {
+            return;
+        }
         if (actionRef.current) {
             actionRef.current.onValidate().then(res => {
                 if (res) {
@@ -314,6 +359,28 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
         });
     }
 
+    const handleOperatorSelectionChange = (nextValue: OperatorSelectViewValue) => {
+        setOperatorSelectionValue(nextValue);
+        setOperatorSelectionErrors({});
+        setOperatorSelectionErrorMessage(undefined);
+    };
+
+    /** 确认/提交时统一校验操作人选择，不合法则拦截并回传统一文案与字段错误 */
+    const validateOperatorSelection = (): boolean => {
+        const result = validateOperatorSelectionValue(operatorGroups, operatorSelectionValue);
+        if (!result.valid) {
+            setOperatorSelectionErrors(result.errors);
+            setOperatorSelectionErrorMessage(result.message);
+            if (result.message) {
+                Toast.show(result.message);
+            }
+            return false;
+        }
+        setOperatorSelectionErrors({});
+        setOperatorSelectionErrorMessage(undefined);
+        return true;
+    };
+
     const handlePlanSubmit = (values: Record<string, any>) => {
         if (!confirmationPlan || manualRefreshing) {
             return;
@@ -322,9 +389,26 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
             Toast.show(manualRefreshError);
             return;
         }
-        const params = advice.withDefaultAdvice(values);
+        const validation = validateOperatorSelectionValue(operatorGroups, operatorSelectionValue);
+        if (!validation.valid) {
+            setOperatorSelectionErrors(validation.errors);
+            setOperatorSelectionErrorMessage(validation.message);
+            if (validation.message) {
+                Toast.show(validation.message);
+            }
+            return;
+        }
+        setOperatorSelectionErrors({});
+        setOperatorSelectionErrorMessage(undefined);
+        const operatorFields = buildOperatorSelectionFormValues(operatorGroups, operatorSelectionValue);
+        const params = advice.withDefaultAdvice({...values, ...operatorFields});
         actionPresenter.submitApprovalPlan(confirmationPlan, params).then((res) => {
             if (res.status === 'invalid') {
+                setOperatorSelectionErrorMessage(res.message);
+                const invalidResult = validateOperatorSelectionValue(operatorGroups, operatorSelectionValue);
+                if (!invalidResult.valid) {
+                    setOperatorSelectionErrors(invalidResult.errors);
+                }
                 Toast.show(res.message);
                 return;
             }
@@ -460,19 +544,23 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                                     </ul>
                                 </div>
                             )}
-                            {confirmationPlan.groups.map((group) => (
-                                <div key={group.key}>
-                                    {group.title && <div><strong>{group.title}</strong></div>}
-                                    {group.description && <div>{group.description}</div>}
-                                    {group.options.map((option) => (
-                                        <OperatorSelectField
-                                            key={option.id}
-                                            option={option}
-                                            name={buildOperatorFieldName(group.key, option.id)}
-                                        />
-                                    ))}
-                                </div>
-                            ))}
+                            {operatorGroups.length > 0 && (
+                                <OperatorSelectContentSlot
+                                    context={{
+                                        mode: 'plan',
+                                        planMode: confirmationPlan.mode,
+                                        actionId: confirmationPlan.actionId,
+                                        manualNodeId: confirmationPlan.manualNodeId,
+                                    }}
+                                    groups={operatorGroups}
+                                    value={operatorSelectionValue}
+                                    initialValue={operatorInitialValue}
+                                    errors={operatorSelectionErrors}
+                                    errorMessage={operatorSelectionErrorMessage}
+                                    disabled={manualRefreshing || actionLoading}
+                                    onChange={handleOperatorSelectionChange}
+                                />
+                            )}
                         </div>
                     )}
                 </Form>
@@ -482,6 +570,7 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
             {responseType === 'OPERATOR_SELECT' && (
                 <OperatorSelectView
                     options={options}
+                    records={standaloneOperatorRecords}
                     onChange={(operatorSelectMap) => {
                         const currentRequest = request;
                         setOptions([]);
@@ -519,6 +608,7 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
                     options={batchPlan.groups[batchGroupIndex].options}
                     title={batchPlan.groups[batchGroupIndex].title}
                     description={batchPlan.groups[batchGroupIndex].description}
+                    records={batchGroupOperatorRecords}
                     onChange={handleBatchGroupChange}
                 />
             )}
