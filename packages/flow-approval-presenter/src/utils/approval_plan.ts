@@ -4,6 +4,7 @@ import {
     ApprovalPlanGroup,
 } from "@/typings";
 import {buildOperatorInitialValues, normalizeOperatorIds} from "./operator-count";
+import {validateOperatorOptionSelection} from "./operator_option_validation";
 
 /** 确认弹框中人工分支字段名 */
 export const APPROVAL_PLAN_MANUAL_FIELD = 'manualNodeId';
@@ -70,20 +71,9 @@ export const validateGroupSelection = (
     selection: Record<string, number[]>,
 ): string | undefined => {
     for (const option of group.options) {
-        const ids = selection[option.id] ?? [];
-        if (ids.length === 0) {
-            return `请为 ${option.name ?? option.id} 指定操作人`;
-        }
-        const maxCount = option.maxOperatorCount ?? -1;
-        if (maxCount >= 0 && ids.length > maxCount) {
-            return `最多可选 ${maxCount} 人`;
-        }
-        const candidates = option.operators ?? [];
-        if (candidates.length > 0) {
-            const candidateIds = new Set(candidates.map((operator) => operator.userId));
-            if (ids.some((id) => !candidateIds.has(id))) {
-                return `请为 ${option.name ?? option.id} 指定有效的操作人`;
-            }
+        const error = validateOperatorOptionSelection(option, selection[option.id] ?? []);
+        if (error) {
+            return error;
         }
     }
     return undefined;

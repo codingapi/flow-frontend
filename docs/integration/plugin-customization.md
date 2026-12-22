@@ -26,7 +26,8 @@
 | 内核层 | flow-core | GroovyScriptConvertorUtil | Groovy 脚本解析工具 |
 | 审批领域层 | flow-approval-presenter | FlowApprovalApi 接口 | 替换审批后端 API 实现 |
 | 审批领域层 | flow-approval-presenter | 通过确认计划 API | 预检构建单条/合并确认计划、统一提交与回退 |
-| 审批领域层 | flow-approval-presenter | 8 个子视图插件 | 替换选人/减签/签名/节点选择视图 |
+| 审批领域层 | flow-approval-presenter | 8 个子视图插件 | 替换选人/减签/签名/节点选择视图（见 §3.3） |
+| 审批领域层 | flow-approval-presenter | `OperatorSelectViewPluginKey`（内容级契约） | 同一自定义视图替换独立选人弹框与合并确认弹框的操作人选择内容区（见 §3.3.1） |
 | 审批领域层 | flow-approval-presenter | ActionInterceptor | 审批动作拦截器（提交前拦截） |
 | 审批领域层 | flow-approval-presenter | DialogContentProvider | 审批弹框标题与中间内容自定义 |
 | 审批领域层 | flow-approval-presenter | AdvicePolicyProvider | 审批意见策略（按动作隐藏/必填/默认意见/快捷模板） |
@@ -58,6 +59,7 @@ ViewBindPlugin 是框架最核心的定制入口，几乎所有 UI 组件都可�
 export class ViewBindPlugin {
     public static getInstance(): ViewBindPlugin;
     public register(name: string, view: React.ComponentType<any>): void;
+    public unregister(name: string): void;   // 注销已注册视图，回退默认实现
     public get(name: string): React.ComponentType<any> | undefined;
 }
 ```
@@ -376,7 +378,7 @@ const MyCustomView = () => {
 
 **源码**：`packages/flow-approval-presenter/src/plugins/*-type.ts`（key 常量与 Props 接口）、`flow-pc-approval/src/plugins/view/*.tsx` 与 `flow-mobile-approval/src/plugins/view/*.tsx`（默认实现）
 
-审批动作的**人员选择、签名、节点选择**等子视图均为可替换插件。key 常量与 Props 接口定义在 `@coding-flow/flow-approval-presenter`，默认实现组件在 PC/移动端各有一份。**注册即整体替换默认实现**。
+审批动作的**人员选择、签名、节点选择**等子视图均为可替换插件。key 常量与 Props 接口定义在 `@coding-flow/flow-approval-presenter`，默认实现组件在 PC/移动端各有一份。**注册即替换默认实现**；其中 `OperatorSelectViewPluginKey` 为内容级契约（只替换操作人选择内容区，弹框壳仍由框架控制，详见 §3.3.1），其余为整体视图替换。
 
 | key 常量（导出名） | key 值 | 默认 UI（PC） | 默认 UI（移动端） | 使用位置 |
 |---|---|---|---|---|
@@ -386,7 +388,7 @@ const MyCustomView = () => {
 | `TransferViewPluginKey` | `'TransferViewPlugin'` | antd Select | Selector | 转办动作 |
 | `ReturnViewPluginKey` | `'ReturnViewPlugin'` | antd Select（退回节点） | Selector | 退回动作 |
 | `SignKeyViewPluginKey` | `'SignKeyViewPlugin'` | antd Input.TextArea | antd-mobile TextArea | 通过/驳回动作（签名） |
-| `OperatorSelectViewPluginKey` | `'OperatorSelectViewPlugin'` | ResizableModal + antd Form | PopupModal + Selector | 通过动作独立选人弹框（合并确认弹框默认内嵌字段；兜底路径使用本插件） |
+| `OperatorSelectViewPluginKey` | `'OperatorSelectViewPlugin'` | `OperatorSelectContentView`（antd 受控字段） | `OperatorSelectContentView`（antd-mobile 受控字段） | 独立选人弹框（含兜底、批量兜底）与合并确认弹框的操作人选择内容区 |
 | `ManualViewPluginKey` | `'ManualViewPlugin'` | ResizableModal + antd Select | PopupModal + Selector | 独立人工分支弹框（合并确认弹框默认内嵌字段；兜底路径使用本插件） |
 
 **组件 Props 契约**（自定义组件必须兼容）：
@@ -422,12 +424,18 @@ interface SignKeyViewPlugin {
     action?: React.Ref<ApprovalViewPluginAction>;
 }
 
-// 指定操作人（独立弹框：通过兜底路径 responseType === 'OPERATOR_SELECT' 时弹出）
+// 指定操作人（内容级契约：独立选人弹框与合并确认弹框操作人区共用，详见 §3.3.1）
 interface OperatorSelectViewPlugin {
-    onChange: (value: Record<string, number[]>) => void;  // { nodeId: userId[] }；取消返回 {}
-    options: NodeOption[];
+    context: OperatorSelectViewContext;                    // standalone | plan
     title?: string;
     description?: string;
+    groups: OperatorSelectViewGroup[];
+    value: Record<string, Record<string, number[]>>;       // groupKey -> nodeId -> userId[]
+    initialValue: Record<string, Record<string, number[]>>;
+    errors: Record<string, Record<string, string>>;        // groupKey -> nodeId -> 错误文案
+    errorMessage?: string;
+    disabled?: boolean;
+    onChange: (value: Record<string, Record<string, number[]>>) => void;
 }
 
 // 手动节点走向选择（独立弹框）
@@ -472,6 +480,127 @@ ViewBindPlugin.getInstance().register(SignKeyViewPluginKey, MySignatureView);
 ```
 
 > **重要**：`maxOperatorCount` 由框架从 `FlowAction.maxOperatorCount` 透传给选人视图（`add-audit.tsx`/`delegate.tsx`/`transfer.tsx` 中 `maxOperatorCount={action.maxOperatorCount}`）。自定义选人组件**必须**据此限制可选人数：`maxOperatorCount === 1` 时单选，正整数时限制多选上限，`-1`/缺省不限制。
+
+### 3.3.1 `OperatorSelectViewPluginKey` — 内容级操作人选择视图（issue #351）
+
+**源码**：`flow-approval-presenter/src/plugins/operator-select-type.ts`（key 常量与 Props 接口）、`flow-approval-presenter/src/utils/operator_select_view.ts`（默认值/校验/适配工具）；PC 默认实现 `flow-pc-approval/src/components/flow-approval/components/operator_select_content_view.tsx`，移动端默认实现 `flow-mobile-approval/src/components/flow-approval/components/operator_select_content_view.tsx`，两包入口均导出 `OperatorSelectContentView` 与 `OperatorSelectField`。
+
+**同一注册点、两处界面**：宿主只注册一次 `ViewBindPlugin.getInstance().register(OperatorSelectViewPluginKey, MyView)`，PC 与移动端、独立「请选择操作人」弹框（含兜底与批量兜底）以及通过动作合并确认弹框的操作人选择区都渲染该组件。外围弹框壳（标题、取消/确定按钮、校验触发）与合并弹框的审批意见、签名、人工分支 `ManualSelectField`、阻塞提示、失败明细、提交按钮仍由框架控制。
+
+**Props 契约**（`OperatorSelectViewPlugin`，PC/移动端一致）：
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `context` | `OperatorSelectViewContext` | `mode: 'standalone' \| 'plan'`；`plan` 时另有 `planMode: 'single' \| 'batch'`、`actionId`，已选人工分支时另有 `manualNodeId` |
+| `title` / `description` | `string`（可选） | 顶层标题/说明：独立弹框为弹框标题与兜底说明；合并弹框缺省（分组标题/说明在 `groups[]`） |
+| `groups` | `OperatorSelectViewGroup[]` | 分组列表：`key`（独立弹框固定 `'standalone'`，合并弹框为计划分组键 `group-0`…）、`options: NodeOption[]`、`records: OperatorSelectRecordInfo[]`、可选 `title` / `description`。`records` 的 `title` 为原始待办标题，**可能含 HTML**，由视图自行渲染或清洗；缺失时框架回退「流程记录 {recordId}」 |
+| `value` | `Record<string, Record<string, number[]>>` | 当前选中值（受控）：分组键 → 节点 id → 操作人 userId 数组；单选也用数组 |
+| `initialValue` | 同上 | 初始/默认选中值：有候选范围时默认全选并截断到 `maxOperatorCount`（无候选范围默认空） |
+| `errors` | `Record<string, Record<string, string>>` | 字段级错误：分组键 → 节点 id → 统一错误文案，无错误为 `{}` |
+| `errorMessage` | `string`（可选） | 最近一次确认/提交被框架拦截时的整体错误文案 |
+| `disabled` | `boolean`（可选） | 提交中或人工分支二次预检刷新中为 `true` |
+| `onChange` | `(value) => void` | 每次回传**完整新值**，框架整体替换、不做增量合并 |
+
+**最小注册示例**（宿主只画 UI，不复制业务规则）：
+
+```tsx
+import React from "react";
+import { ViewBindPlugin } from "@coding-flow/flow-core";
+import {
+    OperatorSelectViewPlugin,
+    OperatorSelectViewPluginKey,
+} from "@coding-flow/flow-approval-presenter";
+
+const MyOperatorSelectContent: React.FC<OperatorSelectViewPlugin> = (props) => {
+    const { groups, value, errors, errorMessage, disabled, onChange } = props;
+
+    const update = (groupKey: string, optionId: string, ids: number[]) => {
+        onChange({
+            ...value,
+            [groupKey]: {
+                ...(value[groupKey] ?? {}),
+                [optionId]: ids,
+            },
+        });
+    };
+
+    return (
+        <div>
+            {groups.map((group) => (
+                <section key={group.key}>
+                    {group.title && <h4>{group.title}</h4>}
+                    {group.description && <p>{group.description}</p>}
+                    {/* group.records[].title 可能含 HTML，此处按纯文本展示；需要富文本时由宿主自行清洗 */}
+                    {group.records.length > 0 && (
+                        <p>适用记录：{group.records.map((record) => record.title).join("、")}</p>
+                    )}
+                    {group.options.map((option) => {
+                        const ids = value[group.key]?.[option.id] ?? [];
+                        const error = errors[group.key]?.[option.id];
+                        return (
+                            <div key={option.id}>
+                                <label>{option.name} - 操作人</label>
+                                {(option.operators ?? []).length > 0 ? (
+                                    <select
+                                        multiple
+                                        disabled={disabled}
+                                        value={ids.map(String)}
+                                        onChange={(event) => {
+                                            const nextIds = Array.from(event.target.selectedOptions)
+                                                .map((item) => Number(item.value));
+                                            update(group.key, option.id, nextIds);
+                                        }}
+                                    >
+                                        {(option.operators ?? []).map((operator) => (
+                                            <option key={operator.userId} value={String(operator.userId)}>
+                                                {operator.name}({operator.userId})
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        disabled={disabled}
+                                        placeholder="请输入操作人ID，多个用逗号分隔"
+                                        value={ids.join(",")}
+                                        onChange={(event) => {
+                                            const nextIds = event.target.value
+                                                .split(",")
+                                                .map((item) => Number(item.trim()))
+                                                .filter((item) => !Number.isNaN(item) && item > 0);
+                                            update(group.key, option.id, nextIds);
+                                        }}
+                                    />
+                                )}
+                                {error && <p role="alert">{error}</p>}
+                            </div>
+                        );
+                    })}
+                </section>
+            ))}
+            {errorMessage && <p role="alert">{errorMessage}</p>}
+        </div>
+    );
+};
+
+ViewBindPlugin.getInstance().register(OperatorSelectViewPluginKey, MyOperatorSelectContent);
+```
+
+**框架承担的数据与校验契约**：
+
+- 校验（必填 / `maxOperatorCount` 上限 / 候选范围）由框架在独立弹框点确定、合并弹框点 OK 与提交时统一执行，单字段规则复用 `validateOperatorOptionSelection`，错误文案经 `errors` / `errorMessage` 回传并沿用现有 `message.error`（PC）/ `Toast`（移动端）提示；默认视图在字段下展示字段级错误。自定义视图无需重复实现校验规则。
+- 默认选中值由 `buildOperatorSelectionInitialValue` 基于 `buildOperatorInitialValues` 生成；人工分支二次预检或分组变化后通过 `reconcileOperatorSelectionValue` 保留仍合法选择、清理过期分组/选项与超范围选择、为新选项补默认值并清空旧错误，刷新期间 `disabled=true`，`context.manualNodeId` 同步更新。
+- 合并弹框提交经 `buildOperatorSelectionFormValues` 生成 `buildOperatorFieldName(group.key, option.id)` 字段，与意见/签名/人工分支合并后仍走 `validatePlanValues` / `extractGroupSelection` / `stripPlanOperatorFields` / `submitApprovalPlan`；独立弹框确认时框架把 `value.standalone` 转为 `Record<nodeId, number[]>`（仅非空）沿用现有提交与兜底批量流程，取消由弹框壳回调 `{}`。
+- 可用 `ViewBindPlugin.getInstance().unregister(OperatorSelectViewPluginKey)` 注销并恢复默认实现。
+
+**优先级与兼容性**：
+
+| 场景 | 优先级（从高到低） |
+|---|---|
+| 独立 `OperatorSelectView`（含兜底、批量兜底） | `OperatorSelectViewPluginKey` 内容视图 → 默认内容（弹框壳始终由框架控制） |
+| 合并确认弹框 | `APPROVAL_ACTION_PASS_KEY` 整体接管 → `DialogContentProvider` 返回 `content` 的纯确认框 → `OperatorSelectViewPluginKey` 内容视图 → 默认内容 |
+| 其他扩展点 | `APPROVAL_ADVICE_VIEW_KEY`、`AdvicePolicyProvider`、`ManualViewPluginKey` 行为不变 |
+
+> **升级注意（0.4.1 → 0.4.2）**：`OperatorSelectViewPlugin` 由「替换整个独立选人弹框」升级为上述内容级契约。旧组件需去掉自带的 `ResizableModal` / `PopupModal` 壳，把 `options` 改为 `groups`（独立场景为 `groups[0].options`），并把 `onChange({nodeId: userIds})` 改为基于 `value` 回传完整分组值 `onChange({groupKey: {nodeId: userIds}})`；取消操作由弹框壳统一处理，无需在内容组件内回调。未经适配的旧整弹框组件不再生效（但会以新 props 契约渲染，缺少 `groups` 时不会展示预期内容），请按本节示例迁移。
 
 ### 3.4 maxOperatorCount — 选人数量限制能力
 
@@ -868,9 +997,9 @@ ViewBindPlugin.getInstance().register(APPROVAL_ADVICE_VIEW_KEY, AdviceInput);
 
 **组件拆分与宿主覆盖兼容**：
 
-- 独立弹框 `OperatorSelectView` / `ManualView` 继续保留 `OperatorSelectViewPluginKey` / `ManualViewPluginKey` 覆盖点，`onChange` 契约不变（取消分别返回 `{}` / `''`）。
-- 字段规则与控件形态抽为可嵌入的 `OperatorSelectField` / `ManualSelectField`（PC 与移动端各一份），独立弹框与合并确认弹框共用，避免校验规则漂移。
-- 合并确认弹框**内嵌默认字段组件**，不直接调用独立弹框组件；因此宿主通过上述两个 key 覆盖的独立弹框仅在回退路径生效。若需整体定制合并弹框，可覆盖 `APPROVAL_ACTION_PASS_KEY`（完全接管按钮与弹框），或依赖 `APPROVAL_ADVICE_VIEW_KEY` / `AdvicePolicyProvider` 定制意见区域。
+- `OperatorSelectViewPluginKey` 为内容级契约（§3.3.1）：独立 `OperatorSelectView`（含兜底、批量兜底）与合并确认弹框的操作人选择区共用同一注册点与 props，弹框壳、审批意见、签名、人工分支 `ManualSelectField`、阻塞提示、失败明细与提交按钮仍由框架控制。
+- 默认内容视图 `OperatorSelectContentView` 与字段组件 `OperatorSelectField` 在 PC / 移动端各有一份并从审批包入口导出，默认与自定义视图遵循同一份 `OperatorSelectViewPlugin` 契约；合并确认弹框不再绕过该契约内联渲染字段。
+- `ManualViewPluginKey` 仍为独立人工分支弹框的整体替换点，契约不变（取消返回 `''`）。若需整体定制合并弹框，覆盖 `APPROVAL_ACTION_PASS_KEY` 仍优先于操作人内容视图；`DialogContentProvider` 返回 `content` 时仍为纯确认框；`APPROVAL_ADVICE_VIEW_KEY` / `AdvicePolicyProvider` 行为不变。旧整弹框 `OperatorSelectViewPlugin` 契约升级与迁移见 §3.3.1。
 
 ---
 
