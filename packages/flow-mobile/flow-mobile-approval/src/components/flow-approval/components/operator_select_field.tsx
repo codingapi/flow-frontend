@@ -1,6 +1,10 @@
 import React from "react";
-import {normalizeOperatorIds, isSingleOperatorMode} from "@coding-flow/flow-approval-presenter";
-import {Input, Selector} from "antd-mobile";
+import {
+    formatOperatorDisplayLabel,
+    isSingleOperatorMode,
+    normalizeOperatorIds,
+} from "@coding-flow/flow-approval-presenter";
+import {Form, Input, Selector} from "antd-mobile";
 import {NodeOption} from "@coding-flow/flow-types";
 
 export interface OperatorSelectFieldProps {
@@ -54,7 +58,7 @@ const OperatorSelector: React.FC<OperatorSelectFieldProps> = (props) => {
         );
     }
 
-    const options = operators.map(o => ({label: `${o.name}(${o.userId})`, value: String(o.userId)}));
+    const options = operators.map(o => ({label: formatOperatorDisplayLabel(o), value: String(o.userId)}));
 
     return (
         <Selector
@@ -79,22 +83,26 @@ export const OperatorSelectField: React.FC<OperatorSelectFieldProps> = (props) =
     const operators = option.operators ?? [];
     const maxCount = option.maxOperatorCount ?? -1;
     const rangeHint = operators.length > 0
-        ? `可选：${operators.map(o => `${o.name}(${o.userId})`).join('、')}`
+        ? `可选：${operators.map(formatOperatorDisplayLabel).join('、')}`
         : undefined;
     const countHint = maxCount >= 0
         ? (maxCount === 1 ? '（单选）' : `（最多可选 ${maxCount} 人）`)
         : undefined;
     const extra = [rangeHint, countHint].filter(Boolean).join('，');
     return (
-        <div className="flow-operator-select-field">
-            <div className="flow-operator-select-field-label">{`${option.name} - 操作人`}</div>
+        <Form.Item
+            label={(
+                <>
+                    {`${option.name} - 操作人`}
+                    <span className="adm-form-item-required-asterisk">*</span>
+                </>
+            )}
+            extra={extra || undefined}
+            description={error ? (
+                <div role="alert" className="adm-form-item-feedback-error">{error}</div>
+            ) : undefined}
+        >
             <OperatorSelector {...props}/>
-            {extra && (
-                <div className="flow-operator-select-field-extra">{extra}</div>
-            )}
-            {error && (
-                <div role="alert" className="flow-operator-select-field-error">{error}</div>
-            )}
-        </div>
+        </Form.Item>
     );
 };

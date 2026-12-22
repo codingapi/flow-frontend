@@ -493,7 +493,7 @@ ViewBindPlugin.getInstance().register(SignKeyViewPluginKey, MySignatureView);
 |---|---|---|
 | `context` | `OperatorSelectViewContext` | `mode: 'standalone' \| 'plan'`；`plan` 时另有 `planMode: 'single' \| 'batch'`、`actionId`，已选人工分支时另有 `manualNodeId` |
 | `title` / `description` | `string`（可选） | 顶层标题/说明：独立弹框为弹框标题与兜底说明；合并弹框缺省（分组标题/说明在 `groups[]`） |
-| `groups` | `OperatorSelectViewGroup[]` | 分组列表：`key`（独立弹框固定 `'standalone'`，合并弹框为计划分组键 `group-0`…）、`options: NodeOption[]`、`records: OperatorSelectRecordInfo[]`、可选 `title` / `description`。`records` 的 `title` 为原始待办标题，**可能含 HTML**，由视图自行渲染或清洗；缺失时框架回退「流程记录 {recordId}」 |
+| `groups` | `OperatorSelectViewGroup[]` | 分组列表：`key`（独立弹框固定 `'standalone'`，合并弹框为计划分组键 `group-0`…）、`options: NodeOption[]`、`records: OperatorSelectRecordInfo[]`、可选 `title` / `description`。`records` 的 `title` 为原始待办标题，**可能含 HTML**，由视图自行渲染或清洗；合并弹框缺失标题时框架回退「流程记录 {recordId}」。独立弹框在拿不到当前记录 id（无 `recordId` 且无 `mergeSingleRecordId`）时 `records` 为空数组 `[]` |
 | `value` | `Record<string, Record<string, number[]>>` | 当前选中值（受控）：分组键 → 节点 id → 操作人 userId 数组；单选也用数组 |
 | `initialValue` | 同上 | 初始/默认选中值：有候选范围时默认全选并截断到 `maxOperatorCount`（无候选范围默认空） |
 | `errors` | `Record<string, Record<string, string>>` | 字段级错误：分组键 → 节点 id → 统一错误文案，无错误为 `{}` |
@@ -600,7 +600,7 @@ ViewBindPlugin.getInstance().register(OperatorSelectViewPluginKey, MyOperatorSel
 | 合并确认弹框 | `APPROVAL_ACTION_PASS_KEY` 整体接管 → `DialogContentProvider` 返回 `content` 的纯确认框 → `OperatorSelectViewPluginKey` 内容视图 → 默认内容 |
 | 其他扩展点 | `APPROVAL_ADVICE_VIEW_KEY`、`AdvicePolicyProvider`、`ManualViewPluginKey` 行为不变 |
 
-> **升级注意（0.4.1 → 0.4.2）**：`OperatorSelectViewPlugin` 由「替换整个独立选人弹框」升级为上述内容级契约。旧组件需去掉自带的 `ResizableModal` / `PopupModal` 壳，把 `options` 改为 `groups`（独立场景为 `groups[0].options`），并把 `onChange({nodeId: userIds})` 改为基于 `value` 回传完整分组值 `onChange({groupKey: {nodeId: userIds}})`；取消操作由弹框壳统一处理，无需在内容组件内回调。未经适配的旧整弹框组件不再生效（但会以新 props 契约渲染，缺少 `groups` 时不会展示预期内容），请按本节示例迁移。
+> **升级注意（0.4.1 → 0.4.2）**：`OperatorSelectViewPlugin` 由「替换整个独立选人弹框」升级为上述内容级契约。旧组件需去掉自带的 `ResizableModal` / `PopupModal` 壳，把 `options` 改为 `groups`（独立场景为 `groups[0].options`），并把 `onChange({nodeId: userIds})` 改为基于 `value` 回传完整分组值 `onChange({groupKey: {nodeId: userIds}})`；取消操作由弹框壳统一处理，无需在内容组件内回调。旧整弹框组件不能再沿用：框架仍会按新契约渲染已注册组件，但旧组件读取 `props.options` 会得到 `undefined`，直接遍历/渲染 `options` 会在渲染阶段抛错（旧壳还会与外层框架弹框叠加）。必须移除旧组件自带的弹框壳，并按本节示例迁移为读取 `groups` / `value` 的内容视图。
 
 ### 3.4 maxOperatorCount — 选人数量限制能力
 

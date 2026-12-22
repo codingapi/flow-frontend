@@ -39,7 +39,12 @@ export const OperatorSelectContentView: React.FC<OperatorSelectViewPlugin> = (pr
                 <div className="flow-operator-select-content-description">{props.description}</div>
             )}
             {errorMessage && !hasFieldErrors(errors) && (
-                <div role="alert" className="flow-operator-select-content-error">{errorMessage}</div>
+                <div
+                    role="alert"
+                    className="flow-operator-select-content-error adm-form-item-feedback-error"
+                >
+                    {errorMessage}
+                </div>
             )}
             {groups.map((group) => (
                 <div key={group.key} className="flow-operator-select-group">

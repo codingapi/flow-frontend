@@ -9,7 +9,8 @@
   - `OperatorSelectViewPlugin` 改为内容级 props：`context` / `groups` / `value` / `initialValue` / `errors` / `errorMessage` / `disabled` / `onChange`；同一 `OperatorSelectViewPluginKey` 同时作用于独立选人弹框（含兜底、批量兜底）与合并确认弹框操作人区，弹框壳仍由框架控制。
   - 分组携带原始记录信息 `records: [{recordId, title}]`（标题保留原始 HTML 字符串，缺失回退「流程记录 {recordId}」），并适配 `buildOperatorFieldName` / `extractGroupSelection` / `validatePlanValues` / `stripPlanOperatorFields` / `submitApprovalPlan`。
   - 新增默认值、对账、校验与提交适配工具（`buildOperatorSelectionInitialValue` / `reconcileOperatorSelectionValue` / `validateOperatorSelectionValue` / `buildOperatorSelectionFormValues` / `toStandaloneOperatorSelectionMap` 等），必填/人数上限/候选范围校验与错误文案由框架统一执行。
-  - **迁移提示**：`OperatorSelectViewPlugin` 旧整弹框契约（`options` + `onChange({nodeId: userIds})` + 自带弹框壳）已升级，按旧契约注册的宿主组件需迁移为按 `groups` / `value` 渲染内容并回传完整分组值，详见 `docs/integration/plugin-customization.md` §3.3.1。
+  - 新增操作人展示与分组差异工具 `formatOperatorDisplayLabel` / `describeOperatorSelectGroupDifferences`：非默认身份显示为 `姓名(userId)[identity]`，合并批量异签分组说明明确指出节点、候选范围、候选人身份与人数上限差异。
+- **迁移提示**：`OperatorSelectViewPlugin` 旧整弹框契约（`options` + `onChange({nodeId: userIds})` + 自带弹框壳）已升级，按旧契约注册的宿主组件需迁移为按 `groups` / `value` 渲染内容并回传完整分组值，详见 `docs/integration/plugin-customization.md` §3.3.1。
 
 - Updated dependencies
   - @coding-flow/flow-core@0.4.2
