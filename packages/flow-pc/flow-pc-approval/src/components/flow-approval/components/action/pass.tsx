@@ -106,7 +106,9 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
         setDialogContent(null);
         advice.resetPolicy();
         setConfirmationPlan(plan);
-        setOperatorSelectionValue({});
+        setOperatorSelectionValue(buildOperatorSelectionInitialValue(
+            plan ? buildPlanOperatorSelectionGroups(plan) : [],
+        ));
         setOperatorSelectionErrors({});
         setOperatorSelectionErrorMessage(undefined);
         setManualRefreshing(false);
@@ -212,6 +214,12 @@ export const PassAction: React.FC<FlowActionProps> = (props) => {
             }
             if (prepared.status === 'ready') {
                 setConfirmationPlan(prepared.plan);
+                setOperatorSelectionValue((previous) => reconcileOperatorSelectionValue(
+                    previous,
+                    buildPlanOperatorSelectionGroups(prepared.plan),
+                ));
+                setOperatorSelectionErrors({});
+                setOperatorSelectionErrorMessage(undefined);
                 if (prepared.plan.manualNodeSelectRequired && !prepared.plan.manualNodeId) {
                     form.setFieldsValue({[APPROVAL_PLAN_MANUAL_FIELD]: undefined});
                 }

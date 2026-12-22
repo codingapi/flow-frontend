@@ -16,6 +16,7 @@ import {
 import {
     buildOperatorSelectSignature,
     buildOperatorSelectionParams,
+    describeOperatorSelectGroupDifferences,
     describeOperatorSelectOptions,
     MANUAL_NODE_SELECT_BATCH_REASON,
 } from "@/utils/batch_operator_select";
@@ -541,11 +542,18 @@ export class FlowActionPresenter {
         groups.forEach((group, index) => {
             const appliedRecords = group.recordTitles.join('、');
             const detail = describeOperatorSelectOptions(group.options);
+            const otherGroupOptions = groups
+                .filter((item) => item !== group)
+                .map((item) => item.options);
+            const differenceReasons = describeOperatorSelectGroupDifferences(group.options, otherGroupOptions);
+            const differenceText = differenceReasons.length > 0
+                ? differenceReasons.join('、')
+                : '节点、候选范围、候选人身份或人数上限不同';
             group.title = groups.length > 1
                 ? `请选择操作人（第 ${index + 1}/${groups.length} 组，共 ${group.recordIds.length} 条流程记录）`
                 : `请选择操作人（共 ${group.recordIds.length} 条流程记录）`;
             group.description = groups.length > 1
-                ? `本组选人需求与其余 ${groups.length - 1} 组不同（节点、候选范围或人数上限不同），仅作用于：${appliedRecords}。${detail}`
+                ? `本组选人需求与其余 ${groups.length - 1} 组不同（${differenceText}），仅作用于：${appliedRecords}。${detail}`
                 : `适用于：${appliedRecords}。${detail}`;
         });
 

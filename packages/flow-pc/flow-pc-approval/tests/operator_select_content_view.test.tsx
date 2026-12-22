@@ -103,6 +103,77 @@ const readCustomProps = () => {
     };
 };
 
+interface StrictRenderSnapshot {
+    groups: Array<{ key: string; optionIds: string[] }>;
+    value: Record<string, Record<string, number[]>>;
+    errors: Record<string, Record<string, string>>;
+    errorMessage?: string;
+}
+
+const strictRenderLog: StrictRenderSnapshot[] = [];
+
+/** 严格访问 value[group.key][option.id] 的自定义视图：值/分组任一帧不一致即抛错 */
+const StrictOperatorSelectView: React.FC<OperatorSelectViewPlugin> = (props) => {
+    strictRenderLog.push({
+        groups: props.groups.map((group) => ({
+            key: group.key,
+            optionIds: group.options.map((option) => option.id),
+        })),
+        value: props.value,
+        errors: props.errors,
+        errorMessage: props.errorMessage,
+    });
+    return (
+        <div
+            data-testid="strict-operator-view"
+            data-groups={JSON.stringify(props.groups)}
+            data-value={JSON.stringify(props.value)}
+            data-errors={JSON.stringify(props.errors)}
+        >
+            <div data-testid="strict-error-message">{props.errorMessage ?? ''}</div>
+            {props.groups.map((group) => group.options.map((option) => (
+                <input
+                    key={`${group.key}-${option.id}`}
+                    aria-label={`strict-input-${group.key}-${option.id}`}
+                    value={props.value[group.key][option.id].join(',')}
+                    disabled={props.disabled}
+                    onChange={(event) => {
+                        props.onChange({
+                            ...props.value,
+                            [group.key]: {
+                                ...props.value[group.key],
+                                [option.id]: parseIds(event.target.value),
+                            },
+                        });
+                    }}
+                />
+            )))}
+        </div>
+    );
+};
+
+const readStrictProps = () => {
+    const element = screen.getByTestId('strict-operator-view');
+    return {
+        groups: JSON.parse(element.getAttribute('data-groups') ?? '[]'),
+        value: JSON.parse(element.getAttribute('data-value') ?? '{}'),
+        errors: JSON.parse(element.getAttribute('data-errors') ?? '{}'),
+        errorMessage: screen.getByTestId('strict-error-message').textContent ?? '',
+    };
+};
+
+const expectStrictSnapshotsConsistent = () => {
+    expect(strictRenderLog.length).toBeGreaterThan(0);
+    for (const snapshot of strictRenderLog) {
+        expect(Object.keys(snapshot.value).sort()).toEqual(snapshot.groups.map((group) => group.key).sort());
+        for (const group of snapshot.groups) {
+            for (const optionId of group.optionIds) {
+                expect(Array.isArray(snapshot.value[group.key][optionId])).toBe(true);
+            }
+        }
+    }
+};
+
 const passAction: FlowAction = {
     id: 'pass-1',
     title: '通过',
@@ -176,6 +247,7 @@ const Harness: React.FC<{
     content: FlowContent;
     recordIds?: number[];
     onClose: () => void;
+    onReady?: (presenter: any) => void;
 }> = (props) => {
     const layoutProps: ApprovalLayoutProps = {
         content: props.content,
@@ -183,9 +255,11 @@ const Harness: React.FC<{
     };
     const { context } = createApprovalContext(layoutProps, props.api);
     React.useEffect(() => {
+        const presenter = context.getPresenter().getFlowActionPresenter();
         if (props.recordIds) {
-            context.getPresenter().getFlowActionPresenter().setSubmitRecordIds(props.recordIds);
+            presenter.setSubmitRecordIds(props.recordIds);
         }
+        props.onReady?.(presenter);
     }, []);
     return (
         <ApprovalContext.Provider value={context}>
@@ -210,6 +284,13 @@ const clickModalOk = () => {
     fireEvent.click(okButton);
 };
 
+const clickModalCancel = () => {
+    const buttons = document.querySelectorAll('.ant-modal-footer .ant-btn-default');
+    const cancelButton = buttons[buttons.length - 1] as HTMLElement;
+    expect(cancelButton).toBeTruthy();
+    fireEvent.click(cancelButton);
+};
+
 const registerCustomView = () => {
     ViewBindPlugin.getInstance().register(OperatorSelectViewPluginKey, CustomOperatorSelectView);
 };
@@ -224,6 +305,7 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
         cleanup();
         unregisterCustomView();
         resetApprovalState();
+        strictRenderLog.length = 0;
     });
 
     test('未注册时独立弹框使用默认界面，未选人点确定被框架拦截并展示统一文案', async () => {
@@ -236,10 +318,15 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
         );
 
         expect(screen.getByText('C审批人设定 - 操作人')).toBeTruthy();
+        expect(document.querySelector('.ant-form-item-required')).toBeTruthy();
+        expect(screen.getByText('（最多可选 2 人）')).toBeTruthy();
         expect(screen.getByPlaceholderText('请输入操作人ID，多个用逗号分隔')).toBeTruthy();
         clickModalOk();
 
         await waitFor(() => expect(screen.getAllByText('请为 C审批人设定 指定操作人').length).toBeGreaterThan(0));
+        const fieldError = document.querySelector('.ant-form-item-explain-error');
+        expect(fieldError?.textContent).toContain('请为 C审批人设定 指定操作人');
+        expect(document.querySelector('.flow-operator-select-content-error')).toBeNull();
         expect(onChange).not.toHaveBeenCalled();
 
         fireEvent.change(screen.getByPlaceholderText('请输入操作人ID，多个用逗号分隔'), { target: { value: '3,4' } });
@@ -498,6 +585,313 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
         expect(updated.context.manualNodeId).toBe('branch-b');
         expect(updated.value).toEqual({ 'group-0': { 'node-down-b': [5, 6] } });
         expect(updated.value['group-0']).not.toHaveProperty('node-down-a');
+    });
+
+    test('默认内容视图按候选范围与人数上限渲染单选/多选并截断默认值', async () => {
+        const onChange = rs.fn();
+        const singleOption = buildOption({
+            id: 'node-radio',
+            name: '单选节点',
+            operators: [
+                { userId: 3, name: '张三', flowManager: false },
+                { userId: 4, name: '李四', flowManager: false },
+            ],
+            maxOperatorCount: 1,
+        });
+        const multiOption = buildOption({
+            id: 'node-select',
+            name: '多选节点',
+            operators: [
+                { userId: 3, name: '张三', flowManager: false },
+                { userId: 4, name: '李四', flowManager: false },
+                { userId: 5, name: '王五', flowManager: false },
+            ],
+            maxOperatorCount: 2,
+        });
+
+        render(
+            <OperatorSelectView
+                options={[singleOption, multiOption]}
+                description="选人说明"
+                onChange={onChange}
+            />
+        );
+
+        expect(screen.getByText('单选节点 - 操作人')).toBeTruthy();
+        expect(screen.getByText('多选节点 - 操作人')).toBeTruthy();
+        expect(screen.getByText('选人说明').className).toContain('ant-typography-secondary');
+        expect(document.querySelectorAll('.ant-form-item-required')).toHaveLength(2);
+        expect(document.querySelector('.ant-radio-group')).toBeTruthy();
+        expect(document.querySelector('.ant-select')).toBeTruthy();
+
+        const radios = screen.getAllByRole('radio');
+        expect(radios).toHaveLength(2);
+        expect(radios[0]).toBeChecked();
+        expect(radios[1]).not.toBeChecked();
+
+        fireEvent.click(radios[1]);
+        await waitFor(() => expect(radios[1]).toBeChecked());
+        clickModalOk();
+
+        // 单选回传数值 userId；多选默认全选被截断到 maxOperatorCount=2
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith({
+            'node-radio': [4],
+            'node-select': [3, 4],
+        }));
+    });
+
+    test('独立选人弹框取消时回调空值且不触发确认', async () => {
+        const onChange = rs.fn();
+        render(<OperatorSelectView options={[buildOption()]} onChange={onChange}/>);
+
+        expect(screen.getByText('C审批人设定 - 操作人')).toBeTruthy();
+        clickModalCancel();
+
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith({}));
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    test('批量兜底选人弹框取消时终止批量提交且不调用提交接口', async () => {
+        const option = buildOption({ operators: [] });
+        const { api, action, precheck } = buildApi({
+            precheckResults: [
+                { recordId: 1, options: [option] },
+                { recordId: 2, options: [option] },
+            ],
+        });
+        const onClose = rs.fn();
+        const onReady = (presenter: any) => {
+            presenter.addDialogContentProvider(() => ({
+                title: '确认通过？',
+                content: <div>批量确认内容</div>,
+            }));
+        };
+
+        render(
+            <Provider store={approvalStore}>
+                <Harness
+                    api={api}
+                    content={buildContent({ mergeable: true })}
+                    recordIds={[1, 2]}
+                    onClose={onClose}
+                    onReady={onReady}
+                />
+            </Provider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
+        await waitFor(() => expect(screen.getByText('批量确认内容')).toBeTruthy());
+        clickModalOk();
+
+        await waitFor(() => expect(screen.getByText('C审批人设定 - 操作人')).toBeTruthy());
+        expect(screen.getByText(/请选择操作人/)).toBeTruthy();
+        expect(precheck).toHaveBeenCalled();
+        clickModalCancel();
+
+        await waitFor(() => expect(screen.queryByText('C审批人设定 - 操作人')).toBeNull());
+        expect(action).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    test('提交返回 status invalid 时映射 errorMessage 并在默认视图展示整体错误', async () => {
+        const option = buildOption();
+        const { api } = buildApi({
+            precheckResults: [{ recordId: 1, options: [option] }],
+        });
+        const onReady = (presenter: any) => {
+            presenter.submitApprovalPlan = rs.fn(async () => ({
+                status: 'invalid',
+                message: '服务端校验未通过',
+            }));
+        };
+
+        render(
+            <Provider store={approvalStore}>
+                <Harness api={api} content={buildContent()} onClose={rs.fn()} onReady={onReady}/>
+            </Provider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
+        await waitFor(() => expect(screen.getByText('C审批人设定 - 操作人')).toBeTruthy());
+        clickModalOk();
+
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('服务端校验未通过'));
+        const alert = screen.getByRole('alert');
+        expect(alert.className).toContain('flow-operator-select-content-error');
+        expect(alert.querySelector('.ant-typography-danger')).toBeTruthy();
+    });
+
+    test('合并弹框与人工分支切换首帧 value 与 groups 同步，严格访问不抛错且清理旧组与旧错误', async () => {
+        ViewBindPlugin.getInstance().register(OperatorSelectViewPluginKey, StrictOperatorSelectView);
+        const branchA = { id: 'branch-a', name: '分支A', type: 'BRANCH' } as NodeOption;
+        const branchB = { id: 'branch-b', name: '分支B', type: 'BRANCH' } as NodeOption;
+        const downA = buildOption({
+            id: 'node-down-a',
+            name: '下游A',
+            operators: [
+                { userId: 3, name: '张三', flowManager: false },
+                { userId: 4, name: '李四', flowManager: false },
+            ],
+        });
+        const downB = buildOption({
+            id: 'node-down-b',
+            name: '下游B',
+            operators: [
+                { userId: 5, name: '王五', flowManager: false },
+                { userId: 6, name: '赵六', flowManager: false },
+            ],
+        });
+        const { api } = buildApi({
+            precheckResults: (body: any) => {
+                const manualNodeId = body.records[0].advice.manualNodeId;
+                if (manualNodeId === 'branch-a') {
+                    return [{ recordId: 1, options: [downA] }];
+                }
+                if (manualNodeId === 'branch-b') {
+                    return [{ recordId: 1, options: [downB] }];
+                }
+                return [{
+                    recordId: 1,
+                    manualNodeSelectRequired: true,
+                    manualNodeOptions: [branchA, branchB],
+                    options: [],
+                }];
+            },
+        });
+
+        render(
+            <Provider store={approvalStore}>
+                <Harness api={api} content={buildContent()} onClose={rs.fn()}/>
+            </Provider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
+        await waitFor(() => expect(screen.getByText('下级节点')).toBeTruthy());
+
+        const selectInput = screen.getByRole('combobox');
+        fireEvent.mouseDown(selectInput);
+        fireEvent.click(await screen.findByText('分支A'));
+        await waitFor(() => expect(screen.getByTestId('strict-operator-view')).toBeTruthy());
+        await waitFor(() => expect(readStrictProps().groups[0].options[0].id).toBe('node-down-a'));
+        expectStrictSnapshotsConsistent();
+        expect(readStrictProps().value).toEqual({ 'group-0': { 'node-down-a': [3, 4] } });
+
+        // 先制造字段级错误，再切换分支，验证首帧旧错误已清空
+        fireEvent.change(screen.getByLabelText('strict-input-group-0-node-down-a'), { target: { value: '999' } });
+        clickModalOk();
+        await waitFor(() => expect(readStrictProps().errorMessage).toBe('请为 下游A 指定有效的操作人'));
+        expect(readStrictProps().errors).toEqual({
+            'group-0': { 'node-down-a': '请为 下游A 指定有效的操作人' },
+        });
+
+        strictRenderLog.length = 0;
+        fireEvent.mouseDown(screen.getByRole('combobox'));
+        fireEvent.click(await screen.findByText('分支B'));
+        await waitFor(() => expect(readStrictProps().groups[0].options[0].id).toBe('node-down-b'));
+        await waitFor(() => expect(readStrictProps().value).toEqual({
+            'group-0': { 'node-down-b': [5, 6] },
+        }));
+        expectStrictSnapshotsConsistent();
+
+        const firstBranchBSnapshot = strictRenderLog.find((snapshot) => (
+            snapshot.groups.some((group) => group.optionIds.includes('node-down-b'))
+        ));
+        expect(firstBranchBSnapshot).toBeTruthy();
+        expect(firstBranchBSnapshot!.value).toEqual({ 'group-0': { 'node-down-b': [5, 6] } });
+        expect(firstBranchBSnapshot!.value['group-0']).not.toHaveProperty('node-down-a');
+        expect(firstBranchBSnapshot!.errors).toEqual({});
+        expect(firstBranchBSnapshot!.errorMessage).toBeUndefined();
+    });
+
+    test('合并确认弹框同 userId 不同身份拆组展示身份标识并按组提交 operatorSelectOperators', async () => {
+        const deptOption = buildOption({
+            id: 'node-identity',
+            name: '审批节点',
+            maxOperatorCount: -1,
+            operators: [{
+                userId: 1,
+                name: 'admin',
+                flowManager: false,
+                identity: 'department2',
+            }],
+        });
+        const defaultOption = buildOption({
+            id: 'node-identity',
+            name: '审批节点',
+            maxOperatorCount: -1,
+            operators: [{
+                userId: 1,
+                name: 'admin',
+                flowManager: false,
+                identity: null as unknown as string,
+            }],
+        });
+        const { api, action } = buildApi({
+            precheckResults: [
+                { recordId: 1, options: [deptOption] },
+                { recordId: 2, options: [deptOption] },
+                { recordId: 3, options: [defaultOption] },
+                { recordId: 4, options: [defaultOption] },
+            ],
+        });
+        const content = buildContent({
+            mergeable: true,
+            todos: [
+                { recordId: 1, title: '流程一', data: {} },
+                { recordId: 2, title: '流程二', data: {} },
+                { recordId: 3, title: '流程三', data: {} },
+                { recordId: 4, title: '流程四', data: {} },
+            ],
+        } as any);
+
+        render(
+            <Provider store={approvalStore}>
+                <Harness
+                    api={api}
+                    content={content}
+                    recordIds={[1, 2, 3, 4]}
+                    onClose={rs.fn()}
+                />
+            </Provider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
+        await waitFor(() => expect(screen.getByText(/第 1\/2 组，共 2 条流程记录/)).toBeTruthy());
+        expect(screen.getByText(/第 2\/2 组，共 2 条流程记录/)).toBeTruthy();
+
+        const descriptions = Array.from(document.querySelectorAll('.flow-operator-select-group-description'))
+            .map((element) => element.textContent ?? '');
+        expect(descriptions).toHaveLength(2);
+        const deptDescription = descriptions.find((text) => text.includes('department2'));
+        const defaultDescription = descriptions.find((text) => !text.includes('department2'));
+        expect(deptDescription).toBeTruthy();
+        expect(deptDescription).toContain('候选人身份不同');
+        expect(deptDescription).toContain('admin(1)[department2]');
+        expect(defaultDescription).toBeTruthy();
+        expect(defaultDescription).toContain('候选人身份不同');
+        expect(defaultDescription).toContain('admin(1)');
+
+        const rangeHints = screen.getAllByText(/可选：/).map((element) => element.textContent ?? '');
+        expect(rangeHints.some((text) => text.includes('admin(1)[department2]'))).toBe(true);
+        expect(rangeHints.some((text) => text === '可选：admin(1)')).toBe(true);
+        expect(screen.getAllByText('admin(1)[department2]').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('admin(1)').length).toBeGreaterThan(0);
+
+        clickModalOk();
+        await waitFor(() => expect(action).toHaveBeenCalledTimes(4));
+        const callsByRecord = new Map(
+            action.mock.calls.map((call: any[]) => [call[0].recordId, call[0]]),
+        );
+        for (const recordId of [1, 2]) {
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectMap).toEqual({ 'node-identity': [1] });
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectOperators).toEqual({
+                'node-identity': [{ operatorId: 1, identity: 'department2' }],
+            });
+        }
+        for (const recordId of [3, 4]) {
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectMap).toEqual({ 'node-identity': [1] });
+            expect(callsByRecord.get(recordId)?.advice.operatorSelectOperators).toBeUndefined();
+        }
     });
 
     test('APPROVAL_ACTION_PASS_KEY 整体接管优先于操作人内容视图 key', () => {

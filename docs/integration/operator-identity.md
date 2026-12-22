@@ -80,7 +80,16 @@ identityScope=LOCKED     // 或 lockIdentity=true
 
 只接受 `ALL` / `LOCKED`，其他值在入口即报参数错误。该参数只影响查询范围，不改变「能否办理」的判定。
 
-## 6. 常见问题
+## 6. 操作人选择与合并审批展示口径
+
+同一 `userId` 的不同 `identity` 是两个不同的参与人：
+
+- 合并审批按包含 `userId` 与 `identity` 的选人需求签名分组，同一用户不同身份不会合并为同一组；
+- 操作人展示文案使用 `formatOperatorDisplayLabel`：默认身份（`null` / 空串 / 缺省）显示 `姓名(userId)`，非默认身份追加 `[identity]`（如 `admin(1)[department2]`）；默认内容视图的分组说明、默认字段可选范围 `extra` 与控件选项 label 均按此口径展示；
+- 异签分组说明由 `describeOperatorSelectGroupDifferences` 明确列出差异项（节点 / 候选范围 / 候选人身份 / 人数上限），避免同用户不同身份的分组显示相同文案；
+- 提交参数保持现有契约：`operatorSelectMap` 始终传人员 id；候选范围含非默认身份的分组额外生成 `operatorSelectOperators`，按 `{operatorId, identity}` 携带身份；不改变后端字段。
+
+## 7. 常见问题
 
 | 现象 | 原因 | 处理 |
 |---|---|---|

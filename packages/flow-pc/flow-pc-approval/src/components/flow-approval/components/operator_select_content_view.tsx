@@ -1,4 +1,5 @@
 import React from "react";
+import {Typography} from "antd";
 import {
     OperatorSelectViewPlugin,
     OperatorSelectViewValue,
@@ -36,22 +37,29 @@ export const OperatorSelectContentView: React.FC<OperatorSelectViewPlugin> = (pr
     return (
         <div className="flow-operator-select-content">
             {props.description && (
-                <div className="flow-operator-select-content-description">{props.description}</div>
+                <Typography.Paragraph
+                    type="secondary"
+                    className="flow-operator-select-content-description"
+                >
+                    {props.description}
+                </Typography.Paragraph>
             )}
             {errorMessage && !hasFieldErrors(errors) && (
-                <div role="alert" className="flow-operator-select-content-error">{errorMessage}</div>
+                <div role="alert" className="flow-operator-select-content-error">
+                    <Typography.Text type="danger">{errorMessage}</Typography.Text>
+                </div>
             )}
             {groups.map((group) => (
                 <div key={group.key} className="flow-operator-select-group">
                     {group.title && (
                         <div className="flow-operator-select-group-title">
-                            <strong>{group.title}</strong>
+                            <Typography.Text strong>{group.title}</Typography.Text>
                         </div>
                     )}
                     {group.description && (
-                        <div className="flow-operator-select-group-description">
+                        <Typography.Paragraph className="flow-operator-select-group-description">
                             {group.description}
-                        </div>
+                        </Typography.Paragraph>
                     )}
                     {group.options.map((option) => (
                         <OperatorSelectField
