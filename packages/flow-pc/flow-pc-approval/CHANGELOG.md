@@ -6,7 +6,7 @@
 
 - 新增默认「请选择操作人」内容视图 `OperatorSelectContentView` 与受控字段组件 `OperatorSelectField` 并从包入口导出，与自定义视图共用 `OperatorSelectViewPlugin` 契约（issue codingapi/flow-engine#351）
 - 独立选人弹框与合并确认弹框操作人区统一通过 `OperatorSelectViewPluginKey` 渲染自定义视图或默认内容；框架统一校验并回传 `errors` / `errorMessage`，默认值与人工分支变化由 presenter 工具对账
-- 修复合并确认弹框首次渲染与人工分支切换时操作人选中值与分组短暂不一致（默认值与错误状态同步更新），并恢复默认内容视图字段必填标记、说明与错误提示样式
+- 修复合并确认弹框首次渲染与人工分支切换时操作人选中值与分组短暂不一致（默认值与错误状态同步更新），并恢复默认内容视图字段必填标记、说明与错误提示样式（移动端独立弹框保留 Form/List 容器，PC 合并弹框分组保留 16px 间距）
 - 修复同 `userId` 不同 `identity` 的合并选人分组展示无法区分的问题：非默认身份在分组说明、默认字段可选范围与选项文案中显示为 `姓名(userId)[identity]`，异签分组说明明确列出差异项；选人签名与提交参数契约保持不变
 - **迁移提示**：`OperatorSelectViewPlugin` 旧整弹框契约升级为内容级契约，迁移方式见 `docs/integration/plugin-customization.md` §3.3.1
 

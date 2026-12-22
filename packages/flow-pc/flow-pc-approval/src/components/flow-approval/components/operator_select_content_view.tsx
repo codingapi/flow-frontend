@@ -1,5 +1,5 @@
 import React from "react";
-import {Typography} from "antd";
+import {Form, Space, Typography} from "antd";
 import {
     OperatorSelectViewPlugin,
     OperatorSelectViewValue,
@@ -34,6 +34,36 @@ export const OperatorSelectContentView: React.FC<OperatorSelectViewPlugin> = (pr
         onChange(nextValue);
     };
 
+    const groupNodes = groups.map((group) => (
+        <div key={group.key} className="flow-operator-select-group">
+            {group.title && (
+                <div className="flow-operator-select-group-title">
+                    <Typography.Text strong>{group.title}</Typography.Text>
+                </div>
+            )}
+            {group.description && (
+                <Typography.Paragraph className="flow-operator-select-group-description">
+                    {group.description}
+                </Typography.Paragraph>
+            )}
+            {group.options.map((option) => (
+                <OperatorSelectField
+                    key={option.id}
+                    option={option}
+                    value={value[group.key]?.[option.id] ?? []}
+                    error={errors[group.key]?.[option.id]}
+                    disabled={disabled}
+                    onChange={(nextIds) => updateOption(group.key, option.id, nextIds)}
+                />
+            ))}
+        </div>
+    ));
+
+    // 与改造前合并确认弹框一致：分组之间使用 Space 16px 间距；独立弹框仅一组无需额外间距。
+    const spacedGroups = groups.length > 1
+        ? <Space direction="vertical" size="middle">{groupNodes}</Space>
+        : groupNodes;
+
     return (
         <div className="flow-operator-select-content">
             {props.description && (
@@ -49,30 +79,11 @@ export const OperatorSelectContentView: React.FC<OperatorSelectViewPlugin> = (pr
                     <Typography.Text type="danger">{errorMessage}</Typography.Text>
                 </div>
             )}
-            {groups.map((group) => (
-                <div key={group.key} className="flow-operator-select-group">
-                    {group.title && (
-                        <div className="flow-operator-select-group-title">
-                            <Typography.Text strong>{group.title}</Typography.Text>
-                        </div>
-                    )}
-                    {group.description && (
-                        <Typography.Paragraph className="flow-operator-select-group-description">
-                            {group.description}
-                        </Typography.Paragraph>
-                    )}
-                    {group.options.map((option) => (
-                        <OperatorSelectField
-                            key={option.id}
-                            option={option}
-                            value={value[group.key]?.[option.id] ?? []}
-                            error={errors[group.key]?.[option.id]}
-                            disabled={disabled}
-                            onChange={(nextIds) => updateOption(group.key, option.id, nextIds)}
-                        />
-                    ))}
-                </div>
-            ))}
+            {props.context.mode === 'standalone' ? (
+                <Form layout="vertical">
+                    {spacedGroups}
+                </Form>
+            ) : spacedGroups}
         </div>
     );
 };

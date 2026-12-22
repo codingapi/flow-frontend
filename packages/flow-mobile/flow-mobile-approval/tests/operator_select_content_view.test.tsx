@@ -287,6 +287,9 @@ describe.sequential('移动端操作人选择内容级自定义视图（issue #3
 
         expect(screen.getByText('C审批人设定 - 操作人')).toBeTruthy();
         expect(document.querySelector('.adm-form-item-required-asterisk')?.textContent).toBe('*');
+        const fieldItem = document.querySelector('.adm-form-item');
+        expect(fieldItem?.closest('.adm-form')).toBeTruthy();
+        expect(fieldItem?.closest('.adm-list')).toBeTruthy();
         expect(screen.getByText('（最多可选 2 人）')).toBeTruthy();
         expect(screen.getByPlaceholderText('请输入操作人ID，多个用逗号分隔')).toBeTruthy();
         clickLastOk();
@@ -324,6 +327,7 @@ describe.sequential('移动端操作人选择内容级自定义视图（issue #3
         expect(customProps.groups).toEqual([{ key: 'standalone', options, records }]);
         expect(customProps.initialValue).toEqual({ standalone: { 'node-c': [3, 4] } });
         expect(screen.queryByPlaceholderText('请输入操作人ID，多个用逗号分隔')).toBeNull();
+        expect(document.querySelector('.adm-form')).toBeNull();
 
         fireEvent.change(screen.getByLabelText('mobile-custom-input-standalone-node-c'), { target: { value: '4' } });
         await waitFor(() => expect(readCustomProps().value).toEqual({ standalone: { 'node-c': [4] } }));
@@ -666,6 +670,9 @@ describe.sequential('移动端操作人选择内容级自定义视图（issue #3
         clickLastOk();
 
         await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('服务端校验未通过'));
+        // 合并弹框复用外层 Form，默认内容视图不再嵌套第二个 Form
+        expect(document.querySelectorAll('.adm-form')).toHaveLength(1);
+        expect(screen.getByText('C审批人设定 - 操作人').closest('.adm-list')).toBeTruthy();
         const alert = screen.getByRole('alert');
         expect(alert.className).toContain('flow-operator-select-content-error');
         expect(alert.className).toContain('adm-form-item-feedback-error');

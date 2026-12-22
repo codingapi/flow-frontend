@@ -167,6 +167,20 @@ describe.sequential('选人需求签名与提交参数工具', () => {
         expect(describeOperatorSelectOptions([emptyIdentityOption])).not.toContain('[');
     });
 
+    it('同一 NodeOption 内同 userId 多身份受 userId 选择契约限制，按候选顺序取首个身份', () => {
+        const option = buildOption({
+            operators: [
+                { userId: 1, name: 'admin', flowManager: false, identity: 'department2' },
+                { userId: 1, name: 'admin', flowManager: false, identity: 'department3' },
+            ],
+        });
+        const params = buildOperatorSelectionParams([option], { [option.id]: [1] });
+        expect(params.operatorSelectMap).toEqual({ [option.id]: [1] });
+        expect(params.operatorSelectOperators).toEqual({
+            [option.id]: [{ operatorId: 1, identity: 'department2' }],
+        });
+    });
+
     it('带身份候选范围生成 operatorSelectMap 与 operatorSelectOperators', () => {
         const option = buildOption({
             operators: [

@@ -319,6 +319,8 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
 
         expect(screen.getByText('C审批人设定 - 操作人')).toBeTruthy();
         expect(document.querySelector('.ant-form-item-required')).toBeTruthy();
+        const fieldItem = document.querySelector('.ant-form-item');
+        expect(fieldItem?.closest('.ant-form.ant-form-vertical')).toBeTruthy();
         expect(screen.getByText('（最多可选 2 人）')).toBeTruthy();
         expect(screen.getByPlaceholderText('请输入操作人ID，多个用逗号分隔')).toBeTruthy();
         clickModalOk();
@@ -361,6 +363,7 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
         expect(customProps.initialValue).toEqual({ standalone: { 'node-c': [3, 4] } });
         expect(customProps.value).toEqual({ standalone: { 'node-c': [3, 4] } });
         expect(screen.queryByPlaceholderText('请输入操作人ID，多个用逗号分隔')).toBeNull();
+        expect(document.querySelector('.ant-form')).toBeNull();
 
         fireEvent.change(screen.getByLabelText('custom-input-standalone-node-c'), { target: { value: '3' } });
         await waitFor(() => expect(readCustomProps().value).toEqual({ standalone: { 'node-c': [3] } }));
@@ -640,6 +643,52 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
         }));
     });
 
+    test('默认内容视图 Select 交互：清空校验报错、重新选择清错并提交字段', async () => {
+        const option = buildOption({
+            id: 'node-select',
+            name: '多选节点',
+            operators: [
+                { userId: 3, name: '张三', flowManager: false },
+                { userId: 4, name: '李四', flowManager: false },
+                { userId: 5, name: '王五', flowManager: false },
+            ],
+            maxOperatorCount: 2,
+        });
+        const { api, action } = buildApi({
+            precheckResults: [{ recordId: 1, options: [option] }],
+        });
+        render(
+            <Provider store={approvalStore}>
+                <Harness api={api} content={buildContent()} onClose={rs.fn()}/>
+            </Provider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
+        await waitFor(() => expect(screen.getByText('多选节点 - 操作人')).toBeTruthy());
+        expect(document.querySelector('.ant-select')).toBeTruthy();
+        expect(document.querySelectorAll('.ant-select-selection-item')).toHaveLength(2);
+
+        // 清空默认选择后提交，框架校验拦截并展示字段下错误
+        const removeButtons = document.querySelectorAll('.ant-select-selection-item-remove');
+        expect(removeButtons.length).toBe(2);
+        removeButtons.forEach((button) => fireEvent.click(button));
+        await waitFor(() => expect(document.querySelectorAll('.ant-select-selection-item')).toHaveLength(0));
+        clickModalOk();
+        await waitFor(() => expect(document.querySelector('.ant-form-item-explain-error')?.textContent)
+            .toContain('请为 多选节点 指定操作人'));
+        expect(action).not.toHaveBeenCalled();
+
+        // 重新选择后错误清除，提交进入 operatorSelectMap 字段
+        fireEvent.mouseDown(screen.getByRole('combobox'));
+        fireEvent.click(await screen.findByText('王五(5)'));
+        await waitFor(() => expect(document.querySelectorAll('.ant-select-selection-item')).toHaveLength(1));
+        await waitFor(() => expect(document.querySelector('.ant-form-item-explain-error')).toBeNull());
+        clickModalOk();
+
+        await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+        expect(action.mock.calls[0][0].advice.operatorSelectMap).toEqual({ 'node-select': [5] });
+    });
+
     test('独立选人弹框取消时回调空值且不触发确认', async () => {
         const onChange = rs.fn();
         render(<OperatorSelectView options={[buildOption()]} onChange={onChange}/>);
@@ -858,6 +907,14 @@ describe.sequential('PC 操作人选择内容级自定义视图（issue #351）'
         fireEvent.click(await screen.findByRole('button', { name: /通\s*过/ }));
         await waitFor(() => expect(screen.getByText(/第 1\/2 组，共 2 条流程记录/)).toBeTruthy());
         expect(screen.getByText(/第 2\/2 组，共 2 条流程记录/)).toBeTruthy();
+
+        const groupElements = Array.from(document.querySelectorAll('.flow-operator-select-group'));
+        expect(groupElements).toHaveLength(2);
+        const groupSpace = groupElements[0].closest('.ant-space');
+        expect(groupSpace).toBeTruthy();
+        expect(groupSpace?.classList.contains('ant-space-vertical')).toBe(true);
+        expect(groupSpace?.classList.contains('ant-space-gap-row-middle')).toBe(true);
+        expect(groupSpace?.contains(groupElements[1])).toBe(true);
 
         const descriptions = Array.from(document.querySelectorAll('.flow-operator-select-group-description'))
             .map((element) => element.textContent ?? '');
