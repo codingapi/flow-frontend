@@ -8,6 +8,7 @@ export * from '@/utils/operator-count';
 export * from '@/utils/batch_operator_select';
 export * from '@/utils/action_error';
 export * from '@/utils/approval_plan';
+export * from '@/utils/operator_select_view';
 export * from '@/utils/active-form';
 export * from '@/utils/return-nodes';
 export { FlowActionPresenter } from '@/presenters/action';
