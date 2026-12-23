@@ -1,5 +1,19 @@
 # @coding-flow/flow-pc-approval
 
+## 0.4.3
+
+### Patch Changes
+
+- 版本号升级至 0.4.3（Fixed 模式全组同步，配合 0.4.3 发布，本包无对外功能变更）
+
+- Updated dependencies
+  - @coding-flow/flow-core@0.4.3
+  - @coding-flow/flow-types@0.4.3
+  - @coding-flow/flow-approval-presenter@0.4.3
+  - @coding-flow/flow-icons@0.4.3
+  - @coding-flow/flow-pc-form@0.4.3
+  - @coding-flow/flow-pc-ui@0.4.3
+
 ## 0.4.2
 
 ### Patch Changes
