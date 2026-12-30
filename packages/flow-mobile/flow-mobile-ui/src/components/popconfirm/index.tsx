@@ -1,5 +1,4 @@
 import {ActionSheet} from "antd-mobile";
-import {Action} from "antd-mobile/es/components/action-sheet";
 import React from "react";
 
 interface PopconfirmProps {
@@ -10,11 +9,8 @@ interface PopconfirmProps {
 
 export const Popconfirm: React.FC<PopconfirmProps> = (props) => {
 
+    // 收起动画期间弹层仍在页面上，只允许打开状态下的确认触发回调。
     const [visible, setVisible] = React.useState(false);
-
-    const actions: Action[] = [
-        {text: '确认', key: 'ok'},
-    ]
 
     return (
         <>
@@ -22,7 +18,8 @@ export const Popconfirm: React.FC<PopconfirmProps> = (props) => {
                 extra={props.title}
                 cancelText='取消'
                 visible={visible}
-                actions={actions}
+                actions={[{text: '确认', key: 'ok', onClick: visible ? props.onConfirm : undefined}]}
+                closeOnAction
                 onClose={() => setVisible(false)}
             />
             <div

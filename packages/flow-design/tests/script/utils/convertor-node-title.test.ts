@@ -17,7 +17,7 @@ describe('NodeTitleScriptUtils', () => {
                 type: 'number',
                 required: true,
                 defaultValue: '',
-                dateType:'INTEGER',
+                dataType:'INTEGER',
                 hidden:false,
             },
             {
@@ -27,7 +27,7 @@ describe('NodeTitleScriptUtils', () => {
                 type: 'string',
                 required: true,
                 defaultValue: '',
-                dateType:'STRING',
+                dataType:'STRING',
                 hidden:false,
             },
         ],

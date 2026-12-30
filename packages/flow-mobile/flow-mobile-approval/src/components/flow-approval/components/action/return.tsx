@@ -1,7 +1,7 @@
 import React from "react";
 import {FlowActionProps} from "./type";
 import {Form, Toast} from "antd-mobile";
-import {ApprovalViewPluginAction, DialogContent, useApprovalContext} from "@coding-flow/flow-approval-presenter";
+import {ApprovalViewPluginAction, DialogContent, normalizeManualNodeId, useApprovalContext} from "@coding-flow/flow-approval-presenter";
 import {ReturnView} from "@/plugins/view/return-view";
 import {PopupModal} from "@coding-flow/flow-mobile-ui";
 import {EventBus, ViewBindPlugin, FlowMessageKey, FlowMessageRegistry} from "@coding-flow/flow-core";
@@ -129,6 +129,7 @@ export const ReturnAction: React.FC<FlowActionProps> = (props) => {
                 >
                     <Form.Item
                         name={"backNodeId"}
+                        normalize={normalizeManualNodeId}
                         label={"退回节点"}
                         required={true}
                         rules={[

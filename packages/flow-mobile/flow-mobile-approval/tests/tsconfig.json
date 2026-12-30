@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["@testing-library/jest-dom"]
   },
-  "include": ["./"]
+  "include": ["./", "../src/type.d.ts"]
 }

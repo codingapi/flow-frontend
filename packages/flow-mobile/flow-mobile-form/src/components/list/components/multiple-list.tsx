@@ -91,7 +91,7 @@ export const FlowMultipleList: React.FC<FlowMultipleListProps> = (props) => {
                                 <Space>
                                     <span>发起人: {item.createdOperatorName}</span>
                                     <span>提交人: {item.submitOperatorName}</span>
-                                    <span>时间: {dayjs(item.createTime).format('YYYY-DD-MM HH:mm:ss')}</span>
+                                    <span>时间: {dayjs(item.createTime).format('YYYY-MM-DD HH:mm:ss')}</span>
                                 </Space>
                             )}
                         >

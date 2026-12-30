@@ -1,7 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "include": [
-    "./", "../rstest.setup.ts"],
+    "./", "../rstest.setup.ts", "../src/type.d.ts"],
   "compilerOptions": {
     "baseUrl": "./",
     "paths": {

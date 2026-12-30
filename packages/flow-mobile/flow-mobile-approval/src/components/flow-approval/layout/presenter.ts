@@ -30,16 +30,8 @@ export class LayoutPresenter {
 
 
     public hasFooter(): boolean {
-        if (this.review) {
-            if (this.state.flow?.revoke) {
-                return true;
-            }
-            if (this.state.flow?.urge) {
-                return true;
-            }
-            return false;
-        }
-        return true;
+        const flow = this.state.flow;
+        return !this.review || Boolean(flow?.revoke || flow?.urge || flow?.reissue);
     }
 
     public isReview(): boolean {
