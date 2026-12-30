@@ -5,11 +5,13 @@ import { configureStore } from "@reduxjs/toolkit";
 import {
     ApprovalContext,
     approvalSlice,
-    updateState,
+    createApprovalContext,
 } from "@coding-flow/flow-approval-presenter";
+import { approvalFixture } from "./approval_fixture";
 import { FlowAction } from "@coding-flow/flow-types";
 import { ViewBindPlugin } from "@coding-flow/flow-core";
 import { APPROVAL_ACTION_TRANSFER_KEY } from "@/components/flow-approval";
+import { FlowApprovalApiImpl } from "@/components/flow-approval/model";
 import { TransferAction } from "@/components/flow-approval/components/action/transfer";
 
 const buildTransferAction = (id: string): FlowAction => ({
@@ -29,6 +31,7 @@ describe.sequential('移动端转办动作（TransferAction）覆盖视图 props
 
     afterEach(() => {
         cleanup();
+        ViewBindPlugin.getInstance().unregister(APPROVAL_ACTION_TRANSFER_KEY);
     });
 
     test('渲染覆盖视图时应透传 action（回归：未透传导致 PersonSelectModal 崩溃）', () => {
@@ -40,21 +43,14 @@ describe.sequential('移动端转办动作（TransferAction）覆盖视图 props
         const store = configureStore({
             reducer: { approval: approvalSlice.reducer },
         });
-        store.dispatch(updateState({ flow: { actions: [transferAction] }, actionLoading: false }));
-
-        // 最小可用的 context：TransferAction 仅在选中 ActionView 分支前读取
-        // state.actionLoading 与 context.getPresenter().getFlowActionPresenter()
-        const fakeContext = {
-            getPresenter: () => ({ getFlowActionPresenter: () => null }),
+        const content = approvalFixture({ actions: [transferAction] });
+        const actionView = <TransferAction action={transferAction}/>;
+        const Harness = () => {
+            const { context } = createApprovalContext({ content }, new FlowApprovalApiImpl());
+            return <ApprovalContext.Provider value={context}>{actionView}</ApprovalContext.Provider>;
         };
 
-        render(
-            <Provider store={store}>
-                <ApprovalContext.Provider value={fakeContext}>
-                    <TransferAction action={transferAction}/>
-                </ApprovalContext.Provider>
-            </Provider>
-        );
+        render(<Provider store={store}><Harness/></Provider>);
 
         // then：覆盖视图被渲染，且收到 action props
         expect(spy).toHaveBeenCalledTimes(1);

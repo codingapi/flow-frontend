@@ -220,6 +220,8 @@ const buildApi = (options: {
         action,
         revoke: rs.fn(async () => ({ success: true })),
         urge: rs.fn(async () => ({ success: true })),
+        resetSubProcess: rs.fn(),
+        reissue: rs.fn(),
     };
     return { api, action, precheck };
 };

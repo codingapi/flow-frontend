@@ -1,7 +1,18 @@
 import React from "react";
-import {Form, Input,Select} from "antd";
-import {Field, FieldRenderProps} from "@flowgram.ai/fixed-layout-editor";
+import {Form, InputNumber, Select} from "antd";
+import {Field} from "@flowgram.ai/fixed-layout-editor";
 import {FieldTip} from "@/components/field-tip";
+import styles from "./timeout.module.scss";
+
+const MILLISECONDS_PER_MINUTE = 60_000;
+type TimeoutTime = string | number | null | undefined;
+
+// 节点数据始终保留原始毫秒值，只在输入框边界换算，避免重开或保存时重复转换。
+function displayMinutes(timeoutTime: TimeoutTime) {
+    if (timeoutTime == null || String(timeoutTime).trim() === '') return null;
+    const milliseconds = Number(timeoutTime);
+    return Number.isFinite(milliseconds) ? milliseconds / MILLISECONDS_PER_MINUTE : null;
+}
 
 /**
  * 超时策略配置
@@ -14,9 +25,7 @@ export const TimeoutStrategy:React.FC = () => {
     return (
         <Form
             form={form}
-            style={{
-                width: '100%',
-            }}
+            className={styles.fullWidth}
             layout="vertical"
         >
             <Form.Item
@@ -33,9 +42,9 @@ export const TimeoutStrategy:React.FC = () => {
                 }
                 name={["TimeoutStrategy","type"]}
             >
-                <Field
+                <Field<string>
                     name={"TimeoutStrategy.type"}
-                    render={({ field: { value, onChange } }: FieldRenderProps<any>) => (
+                    render={({field: {value, onChange}}) => (
                         <>
                             <Select
                                 value={value}
@@ -60,15 +69,21 @@ export const TimeoutStrategy:React.FC = () => {
                 }
                 name={["TimeoutStrategy","timeoutTime"]}
             >
-                <Field
+                <Field<TimeoutTime>
                     name={"TimeoutStrategy.timeoutTime"}
-                    render={({ field: { value, onChange } }: FieldRenderProps<any>) => (
-                        <>
-                            <Input
-                                value={value}
-                                onChange={onChange}
-                            />
-                        </>
+                    render={({field: {value, onChange}}) => (
+                        <InputNumber<number>
+                            aria-label="超时时间(分钟)"
+                            className={styles.fullWidth}
+                            controls={false}
+                            value={displayMinutes(value)}
+                            onChange={minutes => {
+                                // 清空属于中间编辑状态，后端只接受整数毫秒。
+                                if (minutes == null || minutes < 0) return;
+                                const milliseconds = Math.round(minutes * MILLISECONDS_PER_MINUTE);
+                                if (Number.isSafeInteger(milliseconds)) onChange(String(milliseconds));
+                            }}
+                        />
                     )}
                 />
             </Form.Item>

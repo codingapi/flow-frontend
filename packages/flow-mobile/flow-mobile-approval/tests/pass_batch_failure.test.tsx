@@ -69,6 +69,8 @@ const buildApi = (precheckResults: FlowActionPrecheckResult[]): FlowApprovalApi 
     }),
     revoke: rs.fn(async () => ({ success: true })),
     urge: rs.fn(async () => ({ success: true })),
+    resetSubProcess: rs.fn(),
+    reissue: rs.fn(),
 });
 
 const Harness: React.FC<{
@@ -150,6 +152,8 @@ describe.sequential('移动端合并审批批量提交失败展示（issue #343�
             action: actionMock,
             revoke: rs.fn(async () => ({ success: true })),
             urge: rs.fn(async () => ({ success: true })),
+            resetSubProcess: rs.fn(),
+            reissue: rs.fn(),
         };
         const onClose = rs.fn();
 
